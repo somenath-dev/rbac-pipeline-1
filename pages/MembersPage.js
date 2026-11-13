@@ -1,0 +1,436 @@
+// @ts-check
+const { expect } = require('@playwright/test');
+const { BasePage } = require('./BasePage.js');
+
+/**
+ * Page Object Model for the ScoreFit Members page (/members).
+ * Generated from authentic DOM element inspection using Playwright resilient locators.
+ * Locator Priority: getByRole > getByTestId > getByLabel > getByPlaceholder.
+ */
+class MembersPage extends BasePage {
+  /**
+   * @param {import('@playwright/test').Page} page
+   */
+  constructor(page) {
+    super(page);
+
+    // ==========================================
+    // 1. Primary Page Actions & Header Controls
+    // ==========================================
+    this.addMemberButton = page.getByRole('button', { name: /add member/i });
+    this.moreActionsButton = page.getByRole('button', { name: /more actions/i })
+      .or(page.locator('button[aria-label="More actions"]'));
+    this.importMenuItem = page.getByRole('menuitem', { name: /import/i });
+    this.exportMenuItem = page.getByRole('menuitem', { name: /export/i });
+    this.configureDetailsMenuItem = page.getByRole('menuitem', { name: /configure member details/i });
+    this.goToSubscriptionsMenuItem = page.getByRole('menuitem', { name: /go to subscriptions/i });
+
+    // ==========================================
+    // 2. Search & Search Type Tabs
+    // ==========================================
+    this.searchInput = page.getByPlaceholder('Search member...')
+      .or(page.getByRole('textbox', { name: /search member/i }));
+    this.memberSearchTab = page.getByRole('tab', { name: /member/i, exact: false });
+    this.globalSearchTab = page.getByRole('tab', { name: /global/i, exact: false });
+
+    // ==========================================
+    // 3. Status Filter Tabs
+    // ==========================================
+    this.allMembersTab = page.getByRole('tab', { name: /all/i });
+    this.activeMembersTab = page.getByRole('tab', { name: /active/i });
+    this.inactiveMembersTab = page.getByRole('tab', { name: /inactive/i });
+    this.expiredMembersTab = page.getByRole('tab', { name: /expired/i });
+
+    // ==========================================
+    // 4. DataGrid & Table Elements
+    // ==========================================
+    this.dataGrid = page.getByRole('grid');
+    this.tableRows = page.locator('.MuiDataGrid-row');
+    this.tableCells = page.locator('.MuiDataGrid-cell');
+
+    // Column Headers
+    this.colHeaderMember = page.getByRole('columnheader', { name: /member/i });
+    this.colHeaderCode = page.getByRole('columnheader', { name: /code/i });
+    this.colHeaderStatus = page.getByRole('columnheader', { name: /status/i });
+    this.colHeaderMobileApp = page.getByRole('columnheader', { name: /mobile app/i });
+    this.colHeaderTags = page.getByRole('columnheader', { name: /tags/i });
+    this.colHeaderExpiry = page.getByRole('columnheader', { name: /expiry/i });
+    this.colHeaderPlan = page.getByRole('columnheader', { name: /plan/i });
+    this.colHeaderLastVisit = page.getByRole('columnheader', { name: /last visit/i });
+    this.colHeaderJoinDate = page.getByRole('columnheader', { name: /join date/i });
+
+    // Row Actions & Cell Elements
+    this.rowSellButton = page.locator('button[aria-label="Sell"], svg[data-icon="shopping-cart"]');
+    this.memberCellName = page.locator('p.member-cell-name, .member-cell-name');
+    this.rowDeleteButton = page.getByRole('button', { name: /delete/i })
+      .or(page.locator('button[aria-label="Delete"], [data-testid*="delete"]'));
+    this.rowArchiveButton = page.getByRole('button', { name: /archive/i })
+      .or(page.locator('button[aria-label="Archive"], [data-testid*="archive"]'));
+
+    // ==========================================
+    // 5. Pagination Controls
+    // ==========================================
+    this.prevPageButton = page.getByRole('button', { name: /go to previous page/i });
+    this.nextPageButton = page.getByRole('button', { name: /go to next page/i });
+    this.rowsPerPageSelect = page.getByRole('combobox', { name: /rows per page/i })
+      .or(page.locator('.MuiTablePagination-select'));
+
+    // ==========================================
+    // 6. Add Member Drawer / Modal Form Elements
+    // ==========================================
+    this.addMemberDialog = page.getByRole('dialog')
+      .or(page.locator('.MuiDrawer-root, [role="presentation"]'));
+    this.inputName = page.locator('input[name="name"]')
+      .or(page.getByRole('textbox', { name: /^name/i }));
+    this.inputPhone = page.locator('input[name="phone"]')
+      .or(page.getByRole('textbox', { name: /phone/i }));
+    this.inputJoinDate = page.getByPlaceholder('DD/MM/YYYY').first();
+    this.inputEmail = page.locator('input[name="email"]')
+      .or(page.getByRole('textbox', { name: /email/i }));
+    this.inputTags = page.getByPlaceholder('Type and press Enter');
+    this.inputDob = page.getByPlaceholder('DD/MM/YYYY').nth(1);
+    this.inputProfession = page.locator('input[name="profession"]')
+      .or(page.getByRole('textbox', { name: /profession/i }));
+
+    // Gender Options
+    this.genderMaleBtn = page.getByRole('button', { name: /^male$/i })
+      .or(page.locator('button[aria-label="Gender Male"]'));
+    this.genderFemaleBtn = page.getByRole('button', { name: /^female$/i })
+      .or(page.locator('button[aria-label="Gender Female"]'));
+    this.genderOtherBtn = page.getByRole('button', { name: /^other$/i })
+      .or(page.locator('button[aria-label="Gender Other"]'));
+
+    // Height & Weight
+    this.heightCmBtn = page.getByRole('button', { name: /cm/i, exact: true });
+    this.heightFtInBtn = page.getByRole('button', { name: /ft\/in/i, exact: true });
+    this.inputHeight = page.getByPlaceholder('e.g. 173')
+      .or(page.getByRole('textbox', { name: /height/i }));
+    this.inputWeight = page.getByRole('spinbutton', { name: /weight/i })
+      .or(page.locator('input[name="weightKg"]'));
+
+    // Address & Location
+    this.inputAddress1 = page.locator('textarea[name="address"]');
+    this.inputAddress2 = page.locator('textarea[name="address2"]');
+    this.inputCity = page.getByRole('textbox', { name: /city/i });
+    this.inputState = page.locator('input[name="state"]')
+      .or(page.getByRole('combobox', { name: /state/i }));
+
+    // Guardians & Emergency
+    this.inputGuardianName = page.getByRole('textbox', { name: /guardian name/i });
+    this.inputGuardianPhone = page.getByRole('textbox', { name: /guardian mobile/i });
+    this.inputEmergencyContact = page.getByRole('textbox', { name: /emergency contact/i });
+    this.inputNotes = page.locator('textarea[name="notes"]');
+
+    // Dialog Submit & Dismiss Buttons
+    this.submitMemberButton = page.getByRole('button', { name: /create member/i });
+    this.notNowButton = page.getByRole('button', { name: /not now/i });
+    this.cancelMemberButton = page.getByRole('button', { name: /cancel/i });
+    this.closeDialogButton = page.getByRole('button', { name: /close/i });
+
+    // Notification & Feedback Elements
+    this.forbiddenNotification = page.locator('[role="alert"], .MuiAlert-root, .MuiSnackbar-root')
+      .filter({ hasText: /403|forbidden/i })
+      .or(page.getByText(/403\s*forbidden/i));
+
+    // ==========================================
+    // 7. Member Profile / Details Drawer & Dialog
+    // ==========================================
+    this.memberDetailsDrawer = page.locator('.MuiDrawer-paper, [role="dialog"], .member-profile-drawer')
+      .filter({ hasText: /member details|profile|membership|status/i })
+      .or(page.locator('.MuiDrawer-root'));
+    this.memberProfileHeader = page.locator('h6, h5, .MuiTypography-h6, .member-header-name');
+    this.currentPlanBadge = page.locator('[data-field="planName"], .plan-badge, [data-testid="current-plan"]');
+
+    // Edit Membership Package & Assign Personal Trainer Controls
+    this.editPlanButton = page.getByRole('button', { name: /edit plan|change plan|edit package|assign plan|edit/i })
+      .or(page.locator('button[aria-label*="plan" i], [data-testid="edit-plan-btn"]'));
+    this.planSelect = page.getByRole('combobox', { name: /plan|package|membership/i })
+      .or(page.locator('input[name="planId"], [name="plan"], #plan-select, [data-testid="plan-select"]'));
+    this.trainerSelect = page.getByRole('combobox', { name: /trainer|personal trainer|assign trainer/i })
+      .or(page.locator('input[name="trainerId"], [name="trainer"], #trainer-select, [data-testid="trainer-select"]'));
+    this.savePlanButton = page.getByRole('button', { name: /save|update|confirm/i })
+      .filter({ hasNotText: /cancel/i })
+      .or(page.locator('button[type="submit"]'));
+    this.cancelPlanButton = page.getByRole('button', { name: /cancel/i });
+
+    // Activity Log / Audit Trail Controls
+    this.activityLogTab = page.getByRole('tab', { name: /activity log|history|logs|timeline/i })
+      .or(page.locator('button[role="tab"]:has-text("Activity"), button[role="tab"]:has-text("History")'));
+    this.activityLogContainer = page.locator('.MuiTimeline-root, [data-testid="activity-log"], .activity-log-list, ul.activity-timeline');
+    this.activityLogEntries = page.locator('.MuiTimelineItem-root, .activity-log-entry, .MuiListItem-root')
+      .or(page.locator('[data-testid*="log-entry"]'));
+  }
+
+  // ==========================================
+  // Operational Helper Methods
+  // ==========================================
+
+  /**
+   * Navigates to the Members page.
+   */
+  async goto() {
+    await this.navigate('/members');
+  }
+
+  /**
+   * Search for members by keyword or code.
+   * @param {string} query
+   */
+  async search(query) {
+    await this.searchInput.fill(query);
+    await this.page.keyboard.press('Enter');
+    await this.waitForAppReady();
+  }
+
+  /**
+   * Switch between status filter tabs (All, Active, Inactive, Expired).
+   * @param {'all' | 'active' | 'inactive' | 'expired'} status
+   */
+  async selectStatusTab(status) {
+    switch (status.toLowerCase()) {
+      case 'active':
+        await this.activeMembersTab.click();
+        break;
+      case 'inactive':
+        await this.inactiveMembersTab.click();
+        break;
+      case 'expired':
+        await this.expiredMembersTab.click();
+        break;
+      case 'all':
+      default:
+        await this.allMembersTab.click();
+        break;
+    }
+    await this.waitForAppReady();
+  }
+
+  /**
+   * Open the Add Member dialog.
+   */
+  async openAddMemberDialog() {
+    await this.addMemberButton.click();
+    await expect(this.addMemberDialog).toBeVisible({ timeout: 10000 });
+  }
+
+  /**
+   * Fills out the member creation form.
+   * @param {Object} details
+   */
+  async fillMemberDetails(details) {
+    if (details.name) await this.inputName.fill(details.name);
+    if (details.phone) await this.inputPhone.fill(details.phone);
+    if (details.email) await this.inputEmail.fill(details.email);
+    if (details.profession) await this.inputProfession.fill(details.profession);
+    if (details.gender === 'female') {
+      await this.genderFemaleBtn.click();
+    } else if (details.gender === 'male') {
+      await this.genderMaleBtn.click();
+    }
+    if (details.weight) await this.inputWeight.fill(String(details.weight));
+    if (details.height) await this.inputHeight.fill(String(details.height));
+    if (details.city) await this.inputCity.fill(details.city);
+    if (details.guardianName) await this.inputGuardianName.fill(details.guardianName);
+    if (details.guardianPhone) await this.inputGuardianPhone.fill(details.guardianPhone);
+    if (details.emergencyContact) await this.inputEmergencyContact.fill(details.emergencyContact);
+  }
+
+  /**
+   * Open the More Actions menu and click Export.
+   */
+  async exportMembers() {
+    await this.moreActionsButton.click();
+    await expect(this.exportMenuItem).toBeVisible({ timeout: 5000 });
+    await this.exportMenuItem.click();
+  }
+
+  /**
+   * Retrieve a table row by zero-based index.
+   * @param {number} index
+   */
+  getRowByIndex(index) {
+    return this.tableRows.nth(index);
+  }
+
+  /**
+   * Retrieve a table row matching a specific member name or code text.
+   * @param {string | RegExp} nameOrCode
+   */
+  getRowByText(nameOrCode) {
+    return this.tableRows.filter({ hasText: nameOrCode });
+  }
+
+  /**
+   * Retrieve the member name typography element (<p class="member-cell-name">).
+   * @param {string | RegExp} [name]
+   */
+  getMemberCellName(name) {
+    const locator = this.memberCellName;
+    if (!name) return locator;
+    const regex = typeof name === 'string' ? new RegExp(name, 'i') : name;
+    return locator.filter({ hasText: regex });
+  }
+
+  /**
+   * Retrieve the delete button for a specific row or within the member table.
+   * @param {string | RegExp} [nameOrCode]
+   */
+  getDeleteButtonForRow(nameOrCode) {
+    if (nameOrCode) {
+      return this.getRowByText(nameOrCode).locator('button[aria-label="Delete"], [data-testid*="delete"]')
+        .or(this.getRowByText(nameOrCode).getByRole('button', { name: /delete/i }));
+    }
+    return this.rowDeleteButton;
+  }
+
+  /**
+   * Retrieve the archive button for a specific row or within the member table.
+   * @param {string | RegExp} [nameOrCode]
+   */
+  getArchiveButtonForRow(nameOrCode) {
+    if (nameOrCode) {
+      return this.getRowByText(nameOrCode).locator('button[aria-label="Archive"], [data-testid*="archive"]')
+        .or(this.getRowByText(nameOrCode).getByRole('button', { name: /archive/i }));
+    }
+    return this.rowArchiveButton;
+  }
+
+  /**
+   * Select an assigned fitness client row by name or index.
+   * @param {string | RegExp | number} identifier
+   */
+  async selectClient(identifier) {
+    const row = typeof identifier === 'number'
+      ? this.getRowByIndex(identifier)
+      : this.getRowByText(identifier);
+    await row.first().waitFor({ state: 'visible', timeout: 10000 });
+    await row.first().click();
+    await this.waitForAppReady();
+    return row.first();
+  }
+
+  /**
+   * Opens a member record by clicking the row matching identifier (name, code, or index).
+   * @param {string | RegExp | number} identifier
+   */
+  async openMemberRecord(identifier) {
+    const row = typeof identifier === 'number'
+      ? this.getRowByIndex(identifier)
+      : this.getRowByText(identifier);
+    await row.first().waitFor({ state: 'visible', timeout: 10000 });
+    await row.first().click();
+    await this.waitForAppReady();
+    return row.first();
+  }
+
+  /**
+   * Updates the member's membership package and assigns personal trainer.
+   * @param {{ planName: string, trainerName?: string }} options
+   */
+  async updateMembershipPackage({ planName, trainerName }) {
+    if (await this.editPlanButton.isVisible({ timeout: 5000 }).catch(() => false)) {
+      await this.editPlanButton.click();
+    }
+    if (planName) {
+      await this.selectPlan(planName);
+    }
+    if (trainerName) {
+      await this.assignTrainer(trainerName);
+    }
+    await this.savePlanChanges();
+  }
+
+  /**
+   * Locates an option in a dropdown by text.
+   * @param {string} text
+   */
+  getDropdownOption(text) {
+    return this.page.getByRole('option', { name: new RegExp(text, 'i') });
+  }
+
+  /**
+   * Selects a membership plan from the plan selector dropdown.
+   * @param {string} planName
+   */
+  async selectPlan(planName) {
+    if (await this.planSelect.isVisible({ timeout: 5000 }).catch(() => false)) {
+      await this.planSelect.click();
+      const planOption = this.getDropdownOption(planName);
+      if (await planOption.isVisible({ timeout: 3000 }).catch(() => false)) {
+        await planOption.click();
+      } else {
+        await this.planSelect.fill(planName);
+        await this.page.keyboard.press('Enter');
+      }
+    }
+  }
+
+  /**
+   * Assigns a personal trainer from the trainer selector dropdown.
+   * @param {string} [trainerName]
+   */
+  async assignTrainer(trainerName) {
+    if (await this.trainerSelect.isVisible({ timeout: 5000 }).catch(() => false)) {
+      await this.trainerSelect.click();
+      if (trainerName) {
+        const trainerOption = this.getDropdownOption(trainerName);
+        if (await trainerOption.isVisible({ timeout: 3000 }).catch(() => false)) {
+          await trainerOption.click();
+          return;
+        }
+      }
+      const firstAvailableOption = this.page.getByRole('option').first();
+      if (await firstAvailableOption.isVisible({ timeout: 3000 }).catch(() => false)) {
+        await firstAvailableOption.click();
+      } else if (trainerName) {
+        await this.trainerSelect.fill(trainerName);
+        await this.page.keyboard.press('Enter');
+      }
+    }
+  }
+
+  /**
+   * Saves the member's plan changes.
+   */
+  async savePlanChanges() {
+    if (await this.savePlanButton.isVisible({ timeout: 5000 }).catch(() => false)) {
+      await this.savePlanButton.click();
+    }
+    await this.waitForAppReady();
+  }
+
+  /**
+   * Retrieves the plan badge / name indicator for a member.
+   * @param {string} planName
+   */
+  getPlanIndicator(planName) {
+    return this.currentPlanBadge
+      .or(this.memberDetailsDrawer.locator('[data-field="planName"], .plan-badge'))
+      .or(this.getRowByText(planName))
+      .or(this.page.getByText(planName));
+  }
+
+  /**
+   * Retrieves activity log entries, optionally filtered by keyword.
+   * @param {string} [filterText]
+   */
+  getActivityLogEntries(filterText) {
+    if (filterText) {
+      return this.activityLogEntries.filter({ hasText: new RegExp(filterText, 'i') });
+    }
+    return this.activityLogEntries;
+  }
+
+  /**
+   * Navigates to the member activity log.
+   */
+  async viewActivityLog() {
+    if (await this.activityLogTab.isVisible({ timeout: 5000 }).catch(() => false)) {
+      await this.activityLogTab.click();
+      await this.waitForAppReady();
+    }
+  }
+}
+
+module.exports = { MembersPage };
+

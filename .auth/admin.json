@@ -1,0 +1,59 @@
+{
+  "role": "admin",
+  "email": "som.live2023@gmail.com",
+  "items": [
+    {
+      "fbase_key": "firebase:authUser:AIzaSyCTSNxCKtnxGVRkQLnWOjyocRaSiPZiOBU:[DEFAULT]",
+      "value": {
+        "uid": "p7Y0WHhNuhfk4G7mRDGBLYFf13e2",
+        "email": "som.live2023@gmail.com",
+        "emailVerified": true,
+        "displayName": "Somenath Chakraborty",
+        "isAnonymous": false,
+        "photoURL": "https://lh3.googleusercontent.com/a/ACg8ocL0fUguZgb0lCHtvrrDB19_JxkiSXtEbBVU4fU5cKM9S3FB1Q=s96-c",
+        "providerData": [
+          {
+            "providerId": "google.com",
+            "uid": "101139056076971877695",
+            "displayName": "Somenath Chakraborty",
+            "email": "som.live2023@gmail.com",
+            "phoneNumber": null,
+            "photoURL": "https://lh3.googleusercontent.com/a/ACg8ocL0fUguZgb0lCHtvrrDB19_JxkiSXtEbBVU4fU5cKM9S3FB1Q=s96-c"
+          },
+          {
+            "providerId": "password",
+            "uid": "som.live2023@gmail.com",
+            "displayName": "Somenath Chakraborty",
+            "email": "som.live2023@gmail.com",
+            "phoneNumber": null,
+            "photoURL": "https://lh3.googleusercontent.com/a/ACg8ocL0fUguZgb0lCHtvrrDB19_JxkiSXtEbBVU4fU5cKM9S3FB1Q=s96-c"
+          }
+        ],
+        "stsTokenManager": {
+          "refreshToken": "AMf-vBxwwF4gftHrzO4-R-7ryGzaZMmXF7ZbJRSrtGhefx2JiUU1FWVPcj0brzGtVmVQ27LI8CE-QK5mN5SYg4r55K8k_eegplSeyiKyKKCPUq45Htp3u5thUKwt4g9krjWiZrUUfN38HI1bCedEy2u7PkQOpOLtl2Zvn_7GmnZdDZPqnJQXoJqcqX2-g8VDYGlVkDGLXSeOpN8HLh2RnEDPbAp3f3F6LoAOqsNXrEG5LiCl2o5xBJU",
+          "accessToken": "eyJhbGciOiJSUzI1NiIsImtpZCI6IjgxODA1ZTc2ZmQ1ZmEyZmQ5MWMyYmIzOWU0YjdlZjA1NDY5YmRkY2UiLCJ0eXAiOiJKV1QifQ.eyJuYW1lIjoiU29tZW5hdGggQ2hha3JhYm9ydHkiLCJwaWN0dXJlIjoiaHR0cHM6Ly9saDMuZ29vZ2xldXNlcmNvbnRlbnQuY29tL2EvQUNnOG9jTDBmVWd1WmdiMGxDSHR2cnJEQjE5X0p4a2lTWHRFYkJWVTRmVTVjS005UzNGQjFRPXM5Ni1jIiwicm9sZSI6ImFkbWluIiwiYWN0aXZlVGVuYW50SWQiOiJkZW1vZ3ltIiwiYWN0aXZlQnJhbmNoSWQiOiJtYWluIiwidGllciI6Imdyb3d0aCIsImJ1c2luZXNzIjp0cnVlLCJwTWFzayI6IjEwLjEsMTAuMiwxMC4zLDEwLjQsMTEuMSwxMS4yLDExLjMsMTEuNCwxMi4xLDEyLjIsMTIuMywxMi40LDEyLjUsMTMuMSwxMy4yLDEzLjMsMTMuNCwxNC4xLDE0LjIsMTQuMywxNC40LDE1LjEsMTUuMiwxNS4zLDE1LjQsMTYuMSwxNi4yLDE2LjMsMTYuNCwxNy4xLDE3LjIsMTcuMywxNy40LDE4LjEsMTguMiwxOC4zLDE4LjQsMTkuMSwxOS4yLDE5LjMsMTkuNCwyMS4xLDIxLjIsMjEuMywyMS40LDIyLjEsMjIuMiwyMi4zLDIyLjQsMjMuMiwyNS4yLDI2LjEsMjYuMiwyNi4zLDI2LjQsMjYuNSwyNy4xLDI3LjIsMjcuMywyNy40LDI3LjUsMjguMSwyOC4yLDI4LjMsMjguNCwyOS4xLDI5LjIsMjkuMywyOS40LDMuMiwzLjMsMzAuMSwzMC4yLDMwLjMsMzAuNCwzMS4xLDMxLjIsMzEuMywzMS40LDMyLjIsMzIuMywzMi44LDMzLjEsMzMuMiwzMy4zLDMzLjQsMzQuMSwzNC4yLDM0LjMsMzQuNCwzNC44LDQxLjEsNDEuMiw0MS4zLDQxLjQsNDIuMSw0Mi4yLDQyLjMsNDIuNCw0My4xLDQzLjIsNDMuMyw0My40LDUuMSw1LjIsNS4zLDUuNCw1LjUsNS42LDUuOCw2LjEsNi4yLDYuMyw2LjQsNy4xLDcuMiw3LjMsNy40LDguMSw4LjIsOC4zLDguNCw4LjUsOS4xLDkuMiw5LjMsOS40LDkuNyw5LjgiLCJpc3MiOiJodHRwczovL3NlY3VyZXRva2VuLmdvb2dsZS5jb20vc2NvcmVmaXQtZGV2IiwiYXVkIjoic2NvcmVmaXQtZGV2IiwiYXV0aF90aW1lIjoxNzk0NTc0ODcxLCJ1c2VyX2lkIjoicDdZMFdIaE51aGZrNEc3bVJER0JMWUZmMTNlMiIsInN1YiI6InA3WTBXSGhOdWhmazRHN21SREdCTFlGZjEzZTIiLCJpYXQiOjE3OTQ1NzQ4NzEsImV4cCI6MTc5NDU3ODQ3MSwiZW1haWwiOiJzb20ubGl2ZTIwMjNAZ21haWwuY29tIiwiZW1haWxfdmVyaWZpZWQiOnRydWUsImZpcmViYXNlIjp7ImlkZW50aXRpZXMiOnsiZ29vZ2xlLmNvbSI6WyIxMDExMzkwNTYwNzY5NzE4Nzc2OTUiXSwiZW1haWwiOlsic29tLmxpdmUyMDIzQGdtYWlsLmNvbSJdfSwic2lnbl9pbl9wcm92aWRlciI6InBhc3N3b3JkIn19.BmqFueZs5DuZvRKGvb75_cMk0rPVgxFM_FmPNO3XiNgcIkriW6n3qhiZhHp5Rn1Hb3wD6VZ8Flwx7phyrElIJ5AUJdHxWl_XChLcevme4tdMKLDyNIV6kaNP1oefPTdAUwN610X4Uk0ieo1jLCAfA_tijET9t7niQTzX6wurrvVCjB8TwudwsfFgnSxvxrEAS1q13dtulxxQr110qFPDHmcHFZwuFdJN7iCcut1b_--9FGmxnwtM2QHf_WLTUW0Uk7LM3wNej46Oj92xrLIMPLtRaea43cFX4FFONFYOdNvorXiN3NJpQ9zAcA5y9BsFtTkyIh6ZnIzGw4a4F6_BSA",
+          "expirationTime": 1794578471410
+        },
+        "createdAt": "1783924426384",
+        "lastLoginAt": "1794574871304",
+        "apiKey": "AIzaSyCTSNxCKtnxGVRkQLnWOjyocRaSiPZiOBU",
+        "appName": "[DEFAULT]"
+      }
+    }
+  ],
+  "storageState": {
+    "cookies": [],
+    "origins": [
+      {
+        "origin": "https://scorefit-dev.web.app",
+        "localStorage": [
+          {
+            "name": "scorefit-theme-preference",
+            "value": "system"
+          }
+        ]
+      }
+    ]
+  },
+  "savedAt": "2026-11-13T13:01:16.503Z"
+}

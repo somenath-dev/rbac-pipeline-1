@@ -1,0 +1,49 @@
+{
+  "role": "manager",
+  "email": "somenath.chakraborty+manager@appspade.com",
+  "items": [
+    {
+      "fbase_key": "firebase:authUser:AIzaSyCTSNxCKtnxGVRkQLnWOjyocRaSiPZiOBU:[DEFAULT]",
+      "value": {
+        "uid": "FUCvm3VFm0hPeUje8ARprTS3uN12",
+        "email": "somenath.chakraborty+manager@appspade.com",
+        "emailVerified": true,
+        "isAnonymous": false,
+        "providerData": [
+          {
+            "providerId": "password",
+            "uid": "somenath.chakraborty+manager@appspade.com",
+            "displayName": null,
+            "email": "somenath.chakraborty+manager@appspade.com",
+            "phoneNumber": null,
+            "photoURL": null
+          }
+        ],
+        "stsTokenManager": {
+          "refreshToken": "AMf-vBxiQjbR-dQkO3etBNt-_r7PMwFSBpQqsvubet2Ev1lQ8rRlKNQCZlED2Y_kfsckMB_I_bQu14kcu3zuxpAAzS7i8Te6ImA6Q8TTvpJWqwEsa9ZtUWWmoLtiIr0wwIcct5AkP9UFBIdNZsR82dwuTeYEmTFEKLN-TqH0vI21GaIxUns_DjvrziOUrtlpdl6dVwVFWK7y4c8gMSgRglEq6FxcPQl-htleFweDIQp8HoNm3s1a-gw",
+          "accessToken": "eyJhbGciOiJSUzI1NiIsImtpZCI6IjgxODA1ZTc2ZmQ1ZmEyZmQ5MWMyYmIzOWU0YjdlZjA1NDY5YmRkY2UiLCJ0eXAiOiJKV1QifQ.eyJyb2xlIjoibWFuYWdlciIsImFjdGl2ZVRlbmFudElkIjoiZGVtb2d5bSIsImFjdGl2ZUJyYW5jaElkIjoibWFpbiIsInRpZXIiOiJncm93dGgiLCJidXNpbmVzcyI6dHJ1ZSwicE1hc2siOiIxMC4xLDEwLjIsMTAuMywxMS4xLDExLjIsMTEuMywxMi4yLDEzLjEsMTMuMiwxMy4zLDE0LjEsMTQuMiwxNC4zLDE1LjMsMTYuMSwxNi4yLDE2LjMsMTcuMSwxNy4yLDE3LjMsMTguMSwxOC4yLDE4LjMsMTkuMSwxOS4yLDE5LjMsMjEuMSwyMS4yLDIxLjMsMjIuMSwyMi4yLDIyLjMsMjMuMiwyNS4yLDI2LjEsMjYuMiwyNi4zLDI3LjEsMjcuMiwyNy4zLDI4LjEsMjguMiwyOC4zLDI5LjEsMjkuMiwyOS4zLDMuMiwzLjMsMzAuMSwzMC4yLDMwLjMsMzEuMSwzMS4yLDMxLjMsMzIuMiwzMi4zLDMzLjEsMzMuMiwzMy4zLDM0LjEsMzQuMiwzNC4zLDQxLjEsNDEuMiw0MS4zLDQyLjIsNDMuMSw0My4yLDQzLjMsNS4xLDUuMiw1LjMsNS41LDYuMSw2LjIsNi4zLDcuMSw3LjIsNy4zLDguMSw4LjIsOC4zLDkuMSw5LjIsOS4zIiwiaXNzIjoiaHR0cHM6Ly9zZWN1cmV0b2tlbi5nb29nbGUuY29tL3Njb3JlZml0LWRldiIsImF1ZCI6InNjb3JlZml0LWRldiIsImF1dGhfdGltZSI6MTc5NDU3NTc0OSwidXNlcl9pZCI6IkZVQ3ZtM1ZGbTBoUGVVamU4QVJwclRTM3VOMTIiLCJzdWIiOiJGVUN2bTNWRm0waFBlVWplOEFScHJUUzN1TjEyIiwiaWF0IjoxNzk0NTc1NzQ5LCJleHAiOjE3OTQ1NzkzNDksImVtYWlsIjoic29tZW5hdGguY2hha3JhYm9ydHkrbWFuYWdlckBhcHBzcGFkZS5jb20iLCJlbWFpbF92ZXJpZmllZCI6dHJ1ZSwiZmlyZWJhc2UiOnsiaWRlbnRpdGllcyI6eyJlbWFpbCI6WyJzb21lbmF0aC5jaGFrcmFib3J0eSttYW5hZ2VyQGFwcHNwYWRlLmNvbSJdfSwic2lnbl9pbl9wcm92aWRlciI6InBhc3N3b3JkIn19.k92yPpNJzzIoEQBDYIYImlkgg7WcDKDlB134_LJeoXiEoUQS0_0VCsxpIFN3LHm-V3yt6jf0L9ncqDXy4Z8c1EQt7Gu3lCbfjHHtmF1oPF-bMqb8hqwLkMhxQC0_bKropqM-tvFzgwMsQwGLU6_S9XHk5IvPfi80rmP4rrOFBmuqK8JJJh9nFFJMBADCWyudc6bGhW2ZJag2A0ZS7wia8a5qQISQUrHZDK2efzcmttQp4YLKatTv10qhN3hwC9b2aCdYlTslYOFGICEB3URb9suB_MsYXmM-xOF5Ax3JVpDlS0VwgGn0HU7nHC1ks9pwtNW4sLhUmE2YEBSCCFl-Kw",
+          "expirationTime": 1794579349802
+        },
+        "createdAt": "1793780349132",
+        "lastLoginAt": "1794575749696",
+        "apiKey": "AIzaSyCTSNxCKtnxGVRkQLnWOjyocRaSiPZiOBU",
+        "appName": "[DEFAULT]"
+      }
+    }
+  ],
+  "storageState": {
+    "cookies": [],
+    "origins": [
+      {
+        "origin": "https://scorefit-dev.web.app",
+        "localStorage": [
+          {
+            "name": "scorefit-theme-preference",
+            "value": "system"
+          }
+        ]
+      }
+    ]
+  },
+  "savedAt": "2026-11-13T13:15:54.801Z"
+}

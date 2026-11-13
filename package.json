@@ -1,0 +1,34 @@
+{
+  "name": "scorefit-e2e",
+  "version": "1.0.0",
+  "description": "End-to-end Playwright test suite for the ScoreFit application (https://scorefit-dev.web.app/).",
+  "scripts": {
+    "test": "playwright test",
+    "test:ui": "playwright test --ui",
+    "test:attendance": "playwright test tests/attendance",
+    "test:members": "playwright test tests/members",
+    "test:membership-plan": "playwright test tests/membership-plan",
+    "test:service-plan": "playwright test tests/service-plan",
+    "test:staff": "playwright test tests/staff",
+    "test:orders": "playwright test tests/orders",
+    "test:payments": "playwright test tests/payments",
+    "test:sign-in": "playwright test tests/sign-in",
+    "test:sign-up": "playwright test tests/sign-up",
+    "test:authentication": "playwright test end_to_end_testing/automation_testing/authentication",
+    "test:auth:pos": "playwright test end_to_end_testing/automation_testing/authentication/positive-flow",
+    "test:auth:neg": "playwright test end_to_end_testing/automation_testing/authentication/negative-flow",
+    "test:auth:edge": "playwright test end_to_end_testing/automation_testing/authentication/edge-flow",
+    "report": "playwright show-report"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "@playwright/test": "^1.61.1",
+    "@types/node": "^26.1.1",
+    "axios": "^1.19.0",
+    "dotenv": "^17.4.2",
+    "form-data": "^4.0.6"
+  }
+}
