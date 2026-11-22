@@ -36,10 +36,18 @@ class MembersPage extends BasePage {
     // ==========================================
     // 3. Status Filter Tabs
     // ==========================================
-    this.allMembersTab = page.getByRole('tab', { name: /all/i });
-    this.activeMembersTab = page.getByRole('tab', { name: /active/i });
-    this.inactiveMembersTab = page.getByRole('tab', { name: /inactive/i });
-    this.expiredMembersTab = page.getByRole('tab', { name: /expired/i });
+    this.allMembersTab = page.getByRole('radio', { name: /^all/i })
+      .or(page.getByRole('tab', { name: /^all/i }))
+      .or(page.locator('label, button, [role="radio"]').filter({ hasText: /^all/i }));
+    this.activeMembersTab = page.getByRole('radio', { name: /^active/i })
+      .or(page.getByRole('tab', { name: /^active/i }))
+      .or(page.locator('label, button, [role="radio"]').filter({ hasText: /^active/i }));
+    this.inactiveMembersTab = page.getByRole('radio', { name: /^inactive/i })
+      .or(page.getByRole('tab', { name: /^inactive/i }))
+      .or(page.locator('label, button, [role="radio"]').filter({ hasText: /^inactive/i }));
+    this.expiredMembersTab = page.getByRole('radio', { name: /^expired/i })
+      .or(page.getByRole('tab', { name: /^expired/i }))
+      .or(page.locator('label, button, [role="radio"]').filter({ hasText: /^expired/i }));
 
     // ==========================================
     // 4. DataGrid & Table Elements
@@ -47,6 +55,7 @@ class MembersPage extends BasePage {
     this.dataGrid = page.getByRole('grid');
     this.tableRows = page.locator('.MuiDataGrid-row');
     this.tableCells = page.locator('.MuiDataGrid-cell');
+    this.tableVirtualScroller = page.locator('.MuiDataGrid-virtualScroller, [role="grid"] .MuiDataGrid-virtualScroller');
 
     // Column Headers
     this.colHeaderMember = page.getByRole('columnheader', { name: /member/i });
@@ -58,6 +67,7 @@ class MembersPage extends BasePage {
     this.colHeaderPlan = page.getByRole('columnheader', { name: /plan/i });
     this.colHeaderLastVisit = page.getByRole('columnheader', { name: /last visit/i });
     this.colHeaderJoinDate = page.getByRole('columnheader', { name: /join date/i });
+    this.colHeaderActions = page.getByRole('columnheader', { name: /action/i });
 
     // Row Actions & Cell Elements
     this.rowSellButton = page.locator('button[aria-label="Sell"], svg[data-icon="shopping-cart"]');
@@ -66,6 +76,9 @@ class MembersPage extends BasePage {
       .or(page.locator('button[aria-label="Delete"], [data-testid*="delete"]'));
     this.rowArchiveButton = page.getByRole('button', { name: /archive/i })
       .or(page.locator('button[aria-label="Archive"], [data-testid*="archive"]'));
+    this.popoverMenu = page.locator('[role="menu"], .MuiPopover-root, .MuiMenu-root');
+    this.menuItemEdit = page.getByRole('menuitem', { name: /^edit$/i })
+      .or(this.popoverMenu.getByRole('menuitem', { name: /^edit$/i }));
 
     // ==========================================
     // 5. Pagination Controls
@@ -153,6 +166,22 @@ class MembersPage extends BasePage {
       .or(page.locator('button[type="submit"]'));
     this.cancelPlanButton = page.getByRole('button', { name: /cancel/i });
 
+    // Member Profile Edit Controls
+    this.editMemberButton = this.memberDetailsDrawer.getByRole('button', { name: /edit member|edit/i })
+      .or(this.memberDetailsDrawer.locator('button[aria-label*="edit" i]'))
+      .or(this.memberDetailsDrawer.locator('button[data-testid*="edit" i]'))
+      .or(this.memberDetailsDrawer.locator('button:has(svg[data-testid*="Edit" i]), button:has(svg[data-icon="edit"]), button:has(svg.lucide-edit), button:has(svg.lucide-pencil)'))
+      .or(this.memberDetailsDrawer.locator('.MuiIconButton-root:has(svg)'))
+      .or(page.getByRole('button', { name: /edit member/i }));
+    this.editProfileButton = this.editMemberButton;
+    this.editMemberDialog = page.getByRole('dialog', { name: /edit member/i })
+      .or(page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: /edit member/i }) }))
+      .or(page.locator('.MuiDialog-root, [role="dialog"], .MuiDrawer-paper').filter({ hasText: /edit member/i }));
+    this.saveChangesButton = this.editMemberDialog.getByRole('button', { name: /save changes/i })
+      .or(page.getByRole('button', { name: /save changes/i }))
+      .or(page.locator('button[type="submit"]'));
+    this.saveProfileButton = this.saveChangesButton;
+
     // Activity Log / Audit Trail Controls
     this.activityLogTab = page.getByRole('tab', { name: /activity log|history|logs|timeline/i })
       .or(page.locator('button[role="tab"]:has-text("Activity"), button[role="tab"]:has-text("History")'));
@@ -236,6 +265,43 @@ class MembersPage extends BasePage {
   }
 
   /**
+   * Fills out the member edit dialogue form with name and phone number.
+   * Matches exact DOM elements:
+   * Name: <input name="name" autocomplete="name" pattern="[A-Za-z\s]*" ...> -> [textbox "Name"]
+   * Phone: <input name="phone" autocomplete="tel" inputmode="numeric" ...> -> [textbox "Phone"]
+   * @param {{ name?: string, phone?: string }} details
+   */
+  async fillEditMemberDetails(details) {
+    const dialog = this.editMemberDialog.first();
+
+    if (details.name) {
+      const nameInput = dialog.getByRole('textbox', { name: /^name/i })
+        .or(dialog.locator('input[name="name"], input[autocomplete="name"]'))
+        .or(this.page.getByRole('textbox', { name: /^name/i }))
+        .first();
+
+      await expect(nameInput).toBeVisible({ timeout: 10000 });
+      await nameInput.click();
+      await this.page.keyboard.press('Control+A');
+      await this.page.keyboard.press('Backspace');
+      await nameInput.fill(details.name);
+    }
+
+    if (details.phone) {
+      const phoneInput = dialog.getByRole('textbox', { name: /^phone/i })
+        .or(dialog.locator('input[name="phone"], input[autocomplete="tel"]'))
+        .or(this.page.getByRole('textbox', { name: /^phone/i }))
+        .first();
+
+      await expect(phoneInput).toBeVisible({ timeout: 10000 });
+      await phoneInput.click();
+      await this.page.keyboard.press('Control+A');
+      await this.page.keyboard.press('Backspace');
+      await phoneInput.fill(details.phone);
+    }
+  }
+
+  /**
    * Open the More Actions menu and click Export.
    */
   async exportMembers() {
@@ -296,6 +362,55 @@ class MembersPage extends BasePage {
   }
 
   /**
+   * Retrieve the edit button for a specific row or within the member table.
+   * Strictly excludes the Sell button and shopping cart actions.
+   * @param {string | RegExp | number | import('@playwright/test').Locator} [identifier]
+   */
+  getEditButtonForRow(identifier) {
+    if (identifier !== undefined) {
+      const row = typeof identifier === 'number'
+        ? this.getRowByIndex(identifier)
+        : (typeof identifier === 'object' && identifier.first ? identifier : this.getRowByText(identifier));
+      return row.getByRole('button', { name: /edit member|edit details|^edit$/i })
+        .or(row.locator('button[aria-label*="edit" i]'))
+        .or(row.locator('button[data-testid*="edit" i]'))
+        .or(row.locator('button:has(svg[data-testid*="Edit" i]), button:has(svg[data-icon="edit"]), button:has(svg.lucide-edit), button:has(svg.lucide-pencil)'))
+        .or(row.locator('button:has-text("Edit")'))
+        .filter({
+          hasNot: this.page.locator('[aria-label*="sell" i], svg[data-icon="shopping-cart"], [data-testid*="sell" i]')
+        });
+    }
+    return this.page.getByRole('button', { name: /edit member|edit details|^edit$/i })
+      .or(this.page.locator('button[aria-label*="edit" i], [data-testid*="edit" i]'))
+      .filter({
+        hasNot: this.page.locator('[aria-label*="sell" i], svg[data-icon="shopping-cart"], [data-testid*="sell" i]')
+      });
+  }
+
+  /**
+   * Retrieve the more actions button (...) for a specific row.
+   * Strictly excludes the Sell button.
+   * @param {string | RegExp | number | import('@playwright/test').Locator} [identifier]
+   */
+  getMoreButtonForRow(identifier) {
+    if (identifier !== undefined) {
+      const row = typeof identifier === 'number'
+        ? this.getRowByIndex(identifier)
+        : (typeof identifier === 'object' && identifier.first ? identifier : this.getRowByText(identifier));
+      return row.getByRole('button', { name: /more actions|more/i })
+        .or(row.locator('button[aria-label="more"], button[aria-label*="more" i], button[aria-label*="action" i], [data-testid*="more" i]'))
+        .or(row.locator('button:has(svg[data-testid*="More" i]), button:has(svg[data-icon*="ellipsis" i])'))
+        .filter({
+          hasNot: this.page.locator('[aria-label*="sell" i], svg[data-icon="shopping-cart"], [data-testid*="sell" i]')
+        });
+    }
+    return this.page.locator('button[aria-label="more"], button[aria-label*="more" i], button[aria-label*="action" i]')
+      .filter({
+        hasNot: this.page.locator('[aria-label*="sell" i], svg[data-icon="shopping-cart"], [data-testid*="sell" i]')
+      });
+  }
+
+  /**
    * Select an assigned fitness client row by name or index.
    * @param {string | RegExp | number} identifier
    */
@@ -310,6 +425,21 @@ class MembersPage extends BasePage {
   }
 
   /**
+   * Horizontally scrolls the data grid table rightwards to reveal trailing columns (such as Action column).
+   */
+  async scrollTableRight() {
+    await this.page.evaluate(() => {
+      const scrollers = document.querySelectorAll('.MuiDataGrid-virtualScroller, .MuiDataGrid-virtualScrollerContent, [role="grid"]');
+      for (const el of scrollers) {
+        if (el.scrollWidth > el.clientWidth) {
+          el.scrollLeft = el.scrollWidth;
+        }
+      }
+    });
+    await this.page.waitForTimeout(500);
+  }
+
+  /**
    * Opens a member record by clicking the row matching identifier (name, code, or index).
    * @param {string | RegExp | number} identifier
    */
@@ -321,6 +451,55 @@ class MembersPage extends BasePage {
     await row.first().click();
     await this.waitForAppReady();
     return row.first();
+  }
+
+  /**
+   * Opens the member profile drawer by clicking the member name in the table.
+   * @param {string | RegExp | number | import('@playwright/test').Locator} [identifier=0]
+   */
+  async openMemberProfile(identifier = 0) {
+    const row = typeof identifier === 'number'
+      ? this.getRowByIndex(identifier)
+      : (typeof identifier === 'object' && identifier.first ? identifier : this.getRowByText(identifier));
+    await row.first().waitFor({ state: 'visible', timeout: 10000 });
+
+    const memberNameEl = row.locator('.member-cell-name, p.member-cell-name, [data-field="member"]').first();
+    if (await memberNameEl.isVisible({ timeout: 2000 }).catch(() => false)) {
+      await memberNameEl.click();
+    } else {
+      await row.first().click();
+    }
+
+    await this.waitForAppReady();
+    await expect(this.memberDetailsDrawer.first()).toBeVisible({ timeout: 10000 });
+    return this.memberDetailsDrawer.first();
+  }
+
+  /**
+   * Clicks the Edit Member button in the right corner of the member profile drawer
+   * and verifies the member edit dialogue box / form is displayed.
+   */
+  async clickEditMember() {
+    const editBtn = this.editMemberButton.first();
+    await expect(editBtn).toBeVisible({ timeout: 10000 });
+    await editBtn.click();
+    await this.waitForAppReady();
+
+    // Verify member edit dialogue box or form input fields are displayed
+    const editDialogOrInput = this.editMemberDialog.first()
+      .or(this.inputName.first())
+      .or(this.memberDetailsDrawer.locator('input[name="name"], input[name="phone"]').first());
+    await expect(editDialogOrInput).toBeVisible({ timeout: 10000 });
+  }
+
+  /**
+   * Clicks the Save Changes button.
+   */
+  async clickSaveChanges() {
+    const saveBtn = this.saveChangesButton.first();
+    await expect(saveBtn).toBeVisible({ timeout: 10000 });
+    await saveBtn.click();
+    await this.waitForAppReady();
   }
 
   /**

@@ -24,6 +24,15 @@ const { getOrSaveAuthState, applyAuthState } = require('./auth-helper');
  * test('Admin test default', async ({ page }) => { ... });
  * ```
  */
+/**
+ * @typedef {Object} CustomAuthFixtures
+ * @property {import('@playwright/test').Page} adminPage
+ * @property {import('@playwright/test').Page} managerPage
+ * @property {import('@playwright/test').Page} receptionistPage
+ * @property {import('@playwright/test').Page} trainerPage
+ */
+
+/** @type {import('@playwright/test').TestType<import('@playwright/test').PlaywrightTestArgs & import('@playwright/test').PlaywrightTestOptions & CustomAuthFixtures, import('@playwright/test').PlaywrightWorkerArgs & import('@playwright/test').PlaywrightWorkerOptions>} */
 const test = baseTest.extend({
   // Default `page` pre-authenticated as admin (or role specified in process.env.ACTIVE_ROLE)
   page: async ({ browser, baseURL }, use) => {
