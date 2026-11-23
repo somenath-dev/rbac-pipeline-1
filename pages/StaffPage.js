@@ -22,6 +22,7 @@ class StaffPage extends BasePage {
       .filter({ hasText: /staff/i }).first();
     this.addStaffButton = page.getByRole('button', { name: /add staff|invite staff|new staff/i })
       .or(page.locator('button:has-text("Add Staff"), button:has-text("Invite")'));
+    this.inviteStaffButton = this.addStaffButton;
     this.searchInput = page.getByPlaceholder(/search staff/i)
       .or(page.getByRole('textbox', { name: /search staff/i }));
 

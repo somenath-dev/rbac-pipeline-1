@@ -1,0 +1,351 @@
+// @ts-check
+const { expect } = require('@playwright/test');
+const { BasePage } = require('./BasePage.js');
+
+/**
+ * Unified Plans & Setup Page Object — merges:
+ *   - PlansCreateMembershipPage  (/plans)
+ *   - CreateSessionPlansPage     (/session-plans)
+ *
+ * Covers Membership Plans and Service/Session Plans tabs.
+ * Backward-compat exports alias all original class names.
+ */
+class PlansPage extends BasePage {
+  /**
+   * @param {import('@playwright/test').Page} page
+   */
+  constructor(page) {
+    super(page);
+    // Default to membership plans; call gotoMembership() or gotoSession()
+    this.membershipUrl = '/plans';
+    this.sessionUrl = '/session-plans';
+    this.url = this.membershipUrl;
+
+    // ==========================================
+    // 1. Navigation Cards (Plans & Setup Switcher)
+    // ==========================================
+    this.membershipPlansCard = page.getByTestId('page-card-membership-plans')
+      .or(page.getByRole('radio', { name: /membership plans/i }));
+    this.serviceSessionPlansCard = page.getByTestId('page-card-service-session-plans')
+      .or(page.getByRole('radio', { name: /service plans/i }));
+    this.facilityPlansCard = page.getByTestId('page-card-facility-plans')
+      .or(page.getByRole('radio', { name: /facility plans/i }));
+    this.revenueFeesCard = page.getByTestId('page-card-revenue-fees')
+      .or(page.getByRole('radio', { name: /charges/i }));
+    this.lockerInventoryCard = page.getByTestId('page-card-locker-inventory')
+      .or(page.getByRole('radio', { name: /facilities & lockers/i }));
+    this.showNextCardsButton = page.getByRole('button', { name: /show next cards/i })
+      .or(page.locator('button[aria-label="Show next cards"]'));
+
+    // ==========================================
+    // 2. MEMBERSHIP PLANS controls
+    // ==========================================
+    this.addPlanButton = page.getByRole('button', { name: 'Add Plan' })
+      .or(page.locator('button[aria-label="Add Plan"]'));
+    this.membershipSearchInput = page.getByPlaceholder('Search plan...')
+      .or(page.getByRole('textbox', { name: /search plan/i }));
+    this.planSearchScopeTab = page.getByRole('tab', { name: 'Plan', exact: true })
+      .or(page.locator('button[aria-label="Plan search"]'));
+
+    this.membershipAllStatusFilter = page.getByRole('radio', { name: /^all\s+\d+/i })
+      .or(page.getByRole('radio', { name: /^all$/i }));
+    this.membershipActiveStatusFilter = page.getByRole('radio', { name: /^active\s+\d+/i })
+      .or(page.getByRole('radio', { name: /^active$/i }));
+    this.membershipInactiveStatusFilter = page.getByRole('radio', { name: /^inactive/i });
+
+    this.planDialog = page.getByRole('dialog').filter({ hasText: /plan/i });
+    this.planDialogCloseButton = this.planDialog.getByRole('button', { name: /close/i })
+      .or(this.planDialog.locator('button[aria-label="close"]'));
+    this.planNameInput = this.planDialog.locator('input[name="name"]');
+    this.planDurationInput = this.planDialog.locator('input[name="duration"]');
+    this.planPriceInput = this.planDialog.locator('input[name="price"]');
+    this.planTagsInput = this.planDialog.getByPlaceholder('Type and press Enter')
+      .or(this.planDialog.locator('input[placeholder*="Enter"]'));
+    this.planIsActiveCheckbox = this.planDialog.locator('input[name="isActive"], input[type="checkbox"]');
+    this.planCancelButton = this.planDialog.getByRole('button', { name: 'Cancel', exact: true });
+    this.planSaveButton = this.planDialog.getByRole('button', { name: 'Save', exact: true })
+      .or(this.planDialog.locator('button[type="submit"]'));
+
+    // ==========================================
+    // 3. SESSION / SERVICE PLANS controls
+    // ==========================================
+    this.addServiceButton = page.getByRole('button', { name: 'Add Service' })
+      .or(page.locator('button[aria-label="Add Service"]'));
+    this.sessionSearchInput = page.getByPlaceholder('Search service...')
+      .or(page.getByRole('textbox', { name: /search service/i }));
+    this.serviceSearchScopeTab = page.getByRole('tab', { name: 'Service', exact: true })
+      .or(page.locator('button[aria-label="Service search"]'));
+
+    this.serviceAllStatusFilter = page.getByRole('radio', { name: /^all\s+\d+/i })
+      .or(page.getByRole('radio', { name: /^all$/i }));
+    this.serviceActiveStatusFilter = page.getByRole('radio', { name: /^active\s+\d+/i })
+      .or(page.getByRole('radio', { name: /^active$/i }));
+    this.serviceInactiveStatusFilter = page.getByRole('radio', { name: /^inactive/i });
+
+    this.serviceDialog = page.getByRole('dialog').filter({ hasText: /service|session/i });
+    this.serviceDialogCloseButton = this.serviceDialog.getByRole('button', { name: /close/i })
+      .or(this.serviceDialog.locator('button[aria-label="close"]'));
+    this.serviceNameInput = this.serviceDialog.locator('input[name="name"]');
+    this.sessionTypeCombobox = this.serviceDialog.locator('.MuiFormControl-root').filter({ hasText: /session type/i }).locator('[role="combobox"]');
+    this.servicePriceInput = this.serviceDialog.locator('input[name="price"]');
+    this.validityDaysInput = this.serviceDialog.locator('input[name="validityDays"]');
+    this.assignmentCombobox = this.serviceDialog.locator('.MuiFormControl-root').filter({ hasText: /trainer assignment/i }).locator('[role="combobox"]');
+    this.membershipRequirementCombobox = this.serviceDialog.locator('.MuiFormControl-root').filter({ hasText: /membership required/i }).locator('[role="combobox"]');
+    this.accessPolicyCombobox = this.serviceDialog.locator('.MuiFormControl-root').filter({ hasText: /gym access/i }).locator('[role="combobox"]');
+    this.serviceTagsInput = this.serviceDialog.getByPlaceholder('Type and press Enter')
+      .or(this.serviceDialog.locator('input[placeholder*="Enter"]'));
+    this.includeSessionsCheckbox = this.serviceDialog.locator('label').filter({ hasText: /include sessions/i }).locator('input[type="checkbox"]');
+    this.numberOfSessionsInput = this.serviceDialog.locator('input[name="numberOfClasses"]');
+    this.trainerCombobox = this.serviceDialog.locator('.MuiFormControl-root').filter({ hasText: /default trainer/i }).locator('[role="combobox"]');
+    this.serviceDescriptionInput = this.serviceDialog.locator('textarea[name="description"]');
+    this.serviceIsActiveCheckbox = this.serviceDialog.locator('label').filter({ hasText: /active/i }).locator('input[type="checkbox"]');
+    this.serviceCancelButton = this.serviceDialog.getByRole('button', { name: 'Cancel', exact: true });
+    this.serviceSaveButton = this.serviceDialog.getByRole('button', { name: 'Save', exact: true })
+      .or(this.serviceDialog.locator('button[type="submit"]'));
+
+    // ==========================================
+    // 4. Shared: DataGrid, Search Scope, Pagination
+    // ==========================================
+    this.globalSearchScopeTab = page.getByRole('tab', { name: 'Global', exact: true })
+      .or(page.locator('button[aria-label="Global search"]'));
+    this.dataGrid = page.getByRole('grid');
+    this.tableRows = this.dataGrid.getByRole('row');
+    this.dataRows = this.dataGrid.locator('.MuiDataGrid-row');
+    this.tableCells = this.dataGrid.getByRole('gridcell');
+
+    // Column Headers
+    this.colHeaderPlan = page.getByRole('columnheader', { name: /plan/i });
+    this.colHeaderService = page.getByRole('columnheader', { name: /service/i });
+    this.colHeaderPrice = page.getByRole('columnheader', { name: /price/i });
+    this.colHeaderStatus = page.getByRole('columnheader', { name: /status/i });
+    this.colHeaderActions = page.getByRole('columnheader', { name: /actions/i });
+    this.colHeaderValidity = page.getByRole('columnheader', { name: /validity/i });
+
+    this.editButtons = page.getByRole('menuitem', { name: 'Edit' })
+      .or(page.locator('button[aria-label="Edit"]'));
+    this.deleteButtons = page.getByRole('menuitem', { name: 'Delete' })
+      .or(page.locator('button[aria-label="Delete"]'));
+
+    this.deleteDialog = page.getByRole('dialog').filter({ hasText: /delete/i });
+    this.deleteCancelButton = this.deleteDialog.getByRole('button', { name: /cancel/i });
+    this.deleteConfirmButton = this.deleteDialog.getByRole('button', { name: /delete|confirm/i });
+
+    this.prevPageButton = page.getByRole('button', { name: /go to previous page/i })
+      .or(page.locator('button[aria-label="Go to previous page"]'));
+    this.nextPageButton = page.getByRole('button', { name: /go to next page/i })
+      .or(page.locator('button[aria-label="Go to next page"]'));
+    this.rowsPerPageSelect = page.locator('.MuiTablePagination-select, [role="combobox"]').last();
+  }
+
+  // ==========================================
+  // Dynamic Row Getters
+  // ==========================================
+
+  /** @param {string} identifier */
+  getRow(identifier) {
+    return this.dataGrid.locator('.MuiDataGrid-row')
+      .filter({ hasText: new RegExp(identifier, 'i') }).first();
+  }
+
+  /** @param {string} identifier */
+  getEditButtonForRow(identifier) {
+    return this.getRow(identifier).getByRole('menuitem', { name: 'Edit' })
+      .or(this.getRow(identifier).locator('button[aria-label="Edit"]'));
+  }
+
+  /** @param {string} identifier */
+  getDeleteButtonForRow(identifier) {
+    return this.getRow(identifier).getByRole('menuitem', { name: 'Delete' })
+      .or(this.getRow(identifier).locator('button[aria-label="Delete"]'));
+  }
+
+  /** @param {string} colName */
+  getSortButtonForColumn(colName) {
+    return this.page.getByRole('columnheader', { name: new RegExp(colName, 'i') })
+      .locator('button[aria-label="Sort"]');
+  }
+
+  /** @param {string} colName */
+  getColumnMenuButton(colName) {
+    return this.page.locator(`button[aria-label="${colName} column menu"]`);
+  }
+
+  // ==========================================
+  // Navigation
+  // ==========================================
+
+  async goto() {
+    await this.navigate(this.membershipUrl);
+    await this.membershipSearchInput.waitFor({ state: 'visible', timeout: 20000 });
+  }
+
+  async gotoMembership() {
+    await this.navigate(this.membershipUrl);
+    await this.membershipSearchInput.waitFor({ state: 'visible', timeout: 20000 });
+  }
+
+  async gotoSession() {
+    await this.navigate(this.sessionUrl);
+    await this.sessionSearchInput.waitFor({ state: 'visible', timeout: 20000 });
+  }
+
+  /**
+   * @param {'memberships'|'services'|'facilities'|'fees'|'lockers'} view
+   */
+  async switchCardView(view) {
+    switch (view.toLowerCase()) {
+      case 'memberships': await this.membershipPlansCard.click();     break;
+      case 'services':    await this.serviceSessionPlansCard.click(); break;
+      case 'facilities':  await this.facilityPlansCard.click();       break;
+      case 'fees':        await this.revenueFeesCard.click();         break;
+      case 'lockers':     await this.lockerInventoryCard.click();     break;
+      default: throw new Error(`Unknown card view: "${view}"`);
+    }
+    await this.page.waitForTimeout(1000);
+  }
+
+  // Alias used in original files
+  async switchToCardView(view) { return this.switchCardView(view); }
+
+  // ==========================================
+  // Membership Plan Methods  (PlansCreateMembershipPage)
+  // ==========================================
+
+  async searchMembership(query) {
+    await this.membershipSearchInput.waitFor({ state: 'visible', timeout: 10000 });
+    await this.membershipSearchInput.clear();
+    await this.membershipSearchInput.fill(query);
+    await this.page.waitForTimeout(1000);
+  }
+
+  async filterMembershipByStatus(status) {
+    switch (status.toLowerCase()) {
+      case 'all':      await this.membershipAllStatusFilter.click();      break;
+      case 'active':   await this.membershipActiveStatusFilter.click();   break;
+      case 'inactive': await this.membershipInactiveStatusFilter.click(); break;
+      default: throw new Error(`Unknown status filter: "${status}"`);
+    }
+    await this.page.waitForTimeout(1000);
+  }
+
+  async openAddPlan() {
+    await this.addPlanButton.waitFor({ state: 'visible', timeout: 10000 });
+    await this.addPlanButton.click();
+    await this.planDialog.waitFor({ state: 'visible', timeout: 5000 });
+  }
+
+  async createMembershipPlan({ name, duration, price, tags = [], isActive = true }) {
+    await this.openAddPlan();
+    await this.planNameInput.fill(name);
+    await this.planDurationInput.fill(String(duration));
+    await this.planPriceInput.fill(String(price));
+    for (const tag of tags) {
+      await this.planTagsInput.fill(tag);
+      await this.planTagsInput.press('Enter');
+    }
+    if (typeof isActive === 'boolean') {
+      const isChecked = await this.planIsActiveCheckbox.isChecked();
+      if (isChecked !== isActive) await this.planIsActiveCheckbox.setChecked(isActive);
+    }
+    await this.planSaveButton.click();
+  }
+
+  async editPlan(identifier, updates = {}) {
+    const editBtn = this.getEditButtonForRow(identifier);
+    await editBtn.waitFor({ state: 'visible', timeout: 10000 });
+    await editBtn.click();
+    await this.planDialog.waitFor({ state: 'visible', timeout: 5000 });
+    if (updates.name)     await this.planNameInput.fill(updates.name);
+    if (updates.duration) await this.planDurationInput.fill(String(updates.duration));
+    if (updates.price)    await this.planPriceInput.fill(String(updates.price));
+    if (typeof updates.isActive === 'boolean') await this.planIsActiveCheckbox.setChecked(updates.isActive);
+    await this.planSaveButton.click();
+  }
+
+  async deletePlan(identifier, confirm = true) {
+    const deleteBtn = this.getDeleteButtonForRow(identifier);
+    await deleteBtn.waitFor({ state: 'visible', timeout: 10000 });
+    await deleteBtn.click();
+    await this.deleteDialog.waitFor({ state: 'visible', timeout: 5000 });
+    if (confirm) await this.deleteConfirmButton.click();
+    else         await this.deleteCancelButton.click();
+  }
+
+  // ==========================================
+  // Service / Session Plan Methods  (CreateSessionPlansPage)
+  // ==========================================
+
+  async searchSession(query) {
+    await this.sessionSearchInput.waitFor({ state: 'visible', timeout: 10000 });
+    await this.sessionSearchInput.clear();
+    await this.sessionSearchInput.fill(query);
+    await this.page.waitForTimeout(1000);
+  }
+
+  async filterServiceByStatus(status) {
+    switch (status.toLowerCase()) {
+      case 'all':      await this.serviceAllStatusFilter.click();      break;
+      case 'active':   await this.serviceActiveStatusFilter.click();   break;
+      case 'inactive': await this.serviceInactiveStatusFilter.click(); break;
+      default: throw new Error(`Unknown status filter: "${status}"`);
+    }
+    await this.page.waitForTimeout(1000);
+  }
+
+  async openAddService() {
+    await this.addServiceButton.waitFor({ state: 'visible', timeout: 10000 });
+    await this.addServiceButton.click();
+    await this.serviceDialog.waitFor({ state: 'visible', timeout: 5000 });
+  }
+
+  async createServicePlan({ name, price, validityDays, numberOfClasses, description, tags = [], isActive = true }) {
+    await this.openAddService();
+    await this.serviceNameInput.fill(name);
+    await this.servicePriceInput.fill(String(price));
+    await this.validityDaysInput.fill(String(validityDays));
+    if (numberOfClasses !== undefined) await this.numberOfSessionsInput.fill(String(numberOfClasses));
+    if (description) await this.serviceDescriptionInput.fill(description);
+    for (const tag of tags) {
+      await this.serviceTagsInput.fill(tag);
+      await this.serviceTagsInput.press('Enter');
+    }
+    if (typeof isActive === 'boolean') {
+      const isChecked = await this.serviceIsActiveCheckbox.isChecked();
+      if (isChecked !== isActive) await this.serviceIsActiveCheckbox.setChecked(isActive);
+    }
+    await this.serviceSaveButton.click();
+  }
+
+  async editServicePlan(identifier, updates) {
+    const editBtn = this.getEditButtonForRow(identifier);
+    await editBtn.click();
+    await this.serviceDialog.waitFor({ state: 'visible', timeout: 5000 });
+    if (updates.name)         { await this.serviceNameInput.clear(); await this.serviceNameInput.fill(updates.name); }
+    if (updates.price !== undefined) { await this.servicePriceInput.clear(); await this.servicePriceInput.fill(String(updates.price)); }
+    if (updates.validityDays !== undefined) { await this.validityDaysInput.clear(); await this.validityDaysInput.fill(String(updates.validityDays)); }
+    if (typeof updates.isActive === 'boolean') {
+      const isChecked = await this.serviceIsActiveCheckbox.isChecked();
+      if (isChecked !== updates.isActive) await this.serviceIsActiveCheckbox.setChecked(updates.isActive);
+    }
+    await this.serviceSaveButton.click();
+  }
+
+  async deleteServicePlan(identifier, confirm = true) {
+    const deleteBtn = this.getDeleteButtonForRow(identifier);
+    await deleteBtn.click();
+    await this.deleteDialog.waitFor({ state: 'visible', timeout: 5000 });
+    if (confirm) await this.deleteConfirmButton.click();
+    else         await this.deleteCancelButton.click();
+  }
+}
+
+// ==========================================
+// Zero-break backward-compatible exports
+// ==========================================
+module.exports = {
+  PlansPage,
+  PlansCreateMembershipPage: PlansPage,
+  PlansMembershipPage:       PlansPage,
+  CreateSessionPlansPage:    PlansPage,
+  SessionPlansPage:          PlansPage,
+};

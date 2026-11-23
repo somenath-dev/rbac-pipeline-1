@@ -9,8 +9,8 @@ dotenv.config();
  */
 export default defineConfig({
   testDir: '.',
-  testIgnore: ['**/archive/**', '**/node_modules/**'],
-  testMatch: ['**/*.spec.js'],
+  testIgnore: ['**/_archive/**', '**/archive/**', '**/node_modules/**'],
+  testMatch: ['**/*.spec.js', '**/auth.setup.js'],
   /* Run tests in files in parallel */
   fullyParallel: true,
   /* Fail the build on CI if you accidentally left test.only in the source code. */
@@ -35,21 +35,51 @@ export default defineConfig({
     video: 'retain-on-failure',
   },
 
-  /* Configure projects for major browsers */
+  /* Configure projects for setup and role-scoped execution */
   projects: [
     {
-      name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      name: 'setup',
+      testMatch: /auth\.setup\.js/,
     },
 
     {
-      name: 'firefox',
-      use: { ...devices['Desktop Firefox'] },
+      name: 'admin',
+      use: {
+        ...devices['Desktop Chrome'],
+        storageState: 'playwright/.auth/admin.json',
+      },
+      dependencies: ['setup'],
+      testMatch: ['**/*.spec.js'],
     },
 
     {
-      name: 'webkit',
-      use: { ...devices['Desktop Safari'] },
+      name: 'manager',
+      use: {
+        ...devices['Desktop Chrome'],
+        storageState: 'playwright/.auth/manager.json',
+      },
+      dependencies: ['setup'],
+      testMatch: ['**/*.spec.js'],
+    },
+
+    {
+      name: 'receptionist',
+      use: {
+        ...devices['Desktop Chrome'],
+        storageState: 'playwright/.auth/receptionist.json',
+      },
+      dependencies: ['setup'],
+      testMatch: ['**/*.spec.js'],
+    },
+
+    {
+      name: 'trainer',
+      use: {
+        ...devices['Desktop Chrome'],
+        storageState: 'playwright/.auth/trainer.json',
+      },
+      dependencies: ['setup'],
+      testMatch: ['**/*.spec.js'],
     },
   ],
 });

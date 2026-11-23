@@ -4,6 +4,9 @@
   "description": "End-to-end Playwright test suite for the ScoreFit application (https://scorefit-dev.web.app/).",
   "scripts": {
     "test": "playwright test",
+    "test:e2e": "playwright test tests/e2e",
+    "test:api": "playwright test tests/api",
+    "test:rbac": "playwright test tests/e2e tests/api",
     "test:ui": "playwright test --ui",
     "test:attendance": "playwright test tests/attendance",
     "test:members": "playwright test tests/members",

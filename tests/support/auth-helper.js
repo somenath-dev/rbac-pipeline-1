@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const credentials = require('./credentials');
 
-const AUTH_DIR = path.resolve(__dirname, '../../.auth');
+const AUTH_DIR = path.resolve(__dirname, '../../playwright/.auth');
 
 /**
  * Script injected into page contexts to populate Firebase IndexedDB before any application scripts run.
@@ -73,16 +73,22 @@ async function getOrSaveAuthState(browser, role, baseURL = 'https://scorefit-dev
 
   const roleFile = path.join(AUTH_DIR, `${role}.json`);
 
-  // Check if cache file exists and is less than 4 hours old
+  // Check if cache file exists
   if (fs.existsSync(roleFile)) {
     try {
       const stats = fs.statSync(roleFile);
-      const ageHours = (Date.now() - stats.mtimeMs) / (1000 * 60 * 60);
-      if (ageHours < 4) {
-        const cached = JSON.parse(fs.readFileSync(roleFile, 'utf8'));
-        if (cached && cached.items && cached.items.length > 0) {
-          return cached;
-        }
+      const raw = JSON.parse(fs.readFileSync(roleFile, 'utf8'));
+      const items = raw.items || raw.indexedDB || [];
+      const storageState = raw.storageState || (raw.origins ? raw : { cookies: [], origins: [] });
+
+      if (items.length > 0 || (storageState.origins && storageState.origins.length > 0)) {
+        return {
+          role,
+          email: raw.email || (credentials.roles[role] && credentials.roles[role].email),
+          items,
+          storageState,
+          savedAt: raw.savedAt || stats.mtime.toISOString(),
+        };
       }
     } catch {
       // If corrupted, re-authenticate below
@@ -109,6 +115,11 @@ async function getOrSaveAuthState(browser, role, baseURL = 'https://scorefit-dev
   const storageState = await context.storageState();
   await context.close();
 
+  // Ensure indexedDB items are preserved in storageState format
+  if ((!storageState.indexedDB || storageState.indexedDB.length === 0) && items.length > 0) {
+    storageState.indexedDB = items;
+  }
+
   const authData = {
     role,
     email: roleCreds.email,
@@ -117,7 +128,7 @@ async function getOrSaveAuthState(browser, role, baseURL = 'https://scorefit-dev
     savedAt: new Date().toISOString(),
   };
 
-  fs.writeFileSync(roleFile, JSON.stringify(authData, null, 2), 'utf8');
+  fs.writeFileSync(roleFile, JSON.stringify(storageState, null, 2), 'utf8');
   return authData;
 }
 
@@ -127,8 +138,12 @@ async function getOrSaveAuthState(browser, role, baseURL = 'https://scorefit-dev
  * @param {any} authData
  */
 async function applyAuthState(context, authData) {
-  if (authData && authData.items && authData.items.length > 0) {
-    await context.addInitScript(injectIndexedDB, authData.items);
+  const items = (authData && authData.items && authData.items.length > 0)
+    ? authData.items
+    : (authData && authData.indexedDB) || [];
+
+  if (items.length > 0) {
+    await context.addInitScript(injectIndexedDB, items);
   }
 }
 
@@ -137,4 +152,3 @@ module.exports = {
   applyAuthState,
   injectIndexedDB,
 };
-
