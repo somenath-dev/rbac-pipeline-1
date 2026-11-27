@@ -61,79 +61,210 @@ async function extractFirebaseAuth(page) {
 }
 
 /**
- * Gets cached Firebase auth data for a given role, or performs login once and caches it to disk.
- * @param {import('@playwright/test').Browser} browser
- * @param {'admin' | 'manager' | 'trainer' | 'receptionist'} role
- * @param {string} [baseURL]
+ * Resolves auth cache file path for a given role and branch.
+ * @param {string} role
+ * @param {string} branchId
  */
-async function getOrSaveAuthState(browser, role, baseURL = 'https://scorefit-dev.web.app') {
+function resolveRoleFilePath(role, branchId = 'main') {
+  if (role === 'admin') {
+    return path.join(AUTH_DIR, 'admin.json');
+  }
+  const branchPrefixed = path.join(AUTH_DIR, `${branchId}-${role}.json`);
+  if (branchId === 'main' && !fs.existsSync(branchPrefixed)) {
+    const legacyMain = path.join(AUTH_DIR, `${role}.json`);
+    if (fs.existsSync(legacyMain)) {
+      return legacyMain;
+    }
+  }
+  return branchPrefixed;
+}
+
+/**
+ * Resolves credentials for a given role and branch.
+ * @param {string} role
+ * @param {string} branchId
+ */
+function resolveCredentials(role, branchId = 'main') {
+  if (role === 'admin') {
+    return credentials.admin || credentials.roles.admin;
+  }
+  if (typeof credentials.getCredentials === 'function') {
+    return credentials.getCredentials(branchId, role);
+  }
+  if (credentials.branches && credentials.branches[branchId] && credentials.branches[branchId][role]) {
+    return credentials.branches[branchId][role];
+  }
+  return credentials.roles[role] || {
+    email: credentials.email,
+    password: credentials.password,
+  };
+}
+
+/**
+ * Reads cached auth data from disk if available and non-empty.
+ * @param {string} role
+ * @param {string} branchId
+ */
+function readCachedAuthState(role, branchId = 'main') {
+  const roleFile = resolveRoleFilePath(role, branchId);
+  if (!fs.existsSync(roleFile)) return null;
+
+  try {
+    const stats = fs.statSync(roleFile);
+    const raw = JSON.parse(fs.readFileSync(roleFile, 'utf8'));
+    const items = raw.items || raw.indexedDB || [];
+    const storageState = raw.storageState || (raw.origins ? raw : { cookies: [], origins: [] });
+
+    if (items.length > 0 || (storageState.origins && storageState.origins.length > 0)) {
+      return {
+        role,
+        branchId,
+        email: raw.email || resolveCredentials(role, branchId)?.email,
+        items,
+        storageState,
+        savedAt: raw.savedAt || stats.mtime.toISOString(),
+      };
+    }
+  } catch {
+    // Ignore corrupted cache so caller re-authenticates cleanly
+  }
+  return null;
+}
+
+/**
+ * Performs UI sign-in on the provided page, extracts Firebase IndexedDB + storageState, and persists to disk.
+ * Running directly on the test's own page keeps UI Mode graphical snapshots visible even on cold starts.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {import('@playwright/test').BrowserContext} context
+ * @param {string} role
+ * @param {string} branchId
+ * @param {string} baseURL
+ */
+async function loginAndSaveAuthState(page, context, role, branchId, baseURL) {
   if (!fs.existsSync(AUTH_DIR)) {
     fs.mkdirSync(AUTH_DIR, { recursive: true });
   }
 
-  const roleFile = path.join(AUTH_DIR, `${role}.json`);
+  const roleCreds = resolveCredentials(role, branchId);
+  const roleFile = resolveRoleFilePath(role, branchId);
+  const signInUrl = baseURL ? `${baseURL.replace(/\/+$/, '')}/signin` : '/signin';
 
-  // Check if cache file exists
-  if (fs.existsSync(roleFile)) {
-    try {
-      const stats = fs.statSync(roleFile);
-      const raw = JSON.parse(fs.readFileSync(roleFile, 'utf8'));
-      const items = raw.items || raw.indexedDB || [];
-      const storageState = raw.storageState || (raw.origins ? raw : { cookies: [], origins: [] });
-
-      if (items.length > 0 || (storageState.origins && storageState.origins.length > 0)) {
-        return {
-          role,
-          email: raw.email || (credentials.roles[role] && credentials.roles[role].email),
-          items,
-          storageState,
-          savedAt: raw.savedAt || stats.mtime.toISOString(),
-        };
-      }
-    } catch {
-      // If corrupted, re-authenticate below
-    }
-  }
-
-  // Perform single login to capture state
-  const roleCreds = credentials.roles[role] || {
-    email: credentials.email,
-    password: credentials.password,
-  };
-
-  const context = await browser.newContext();
-  const page = await context.newPage();
-
-  await page.goto(`${baseURL}/signin`);
+  await page.goto(signInUrl);
   await page.locator('input[type="email"], input[name="email"]').first().fill(roleCreds.email);
   await page.locator('input[type="password"]').first().fill(roleCreds.password);
   await page.getByRole('button', { name: /sign in/i }).click();
   await page.waitForURL((u) => !u.href.includes('signin'), { timeout: 25000 });
   await page.waitForTimeout(2000);
 
+  // Dismiss any post-login trial/promo banner ("Later" / "Got it") if present
+  const laterBtn = page.getByRole('button', { name: /^(later|got it)$/i })
+    .or(page.locator('button, [role="button"]').filter({ hasText: /later|got it/i }))
+    .first();
+  if (await laterBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
+    await laterBtn.click().catch(() => {});
+    await page.waitForTimeout(1000);
+  }
+
   const items = await extractFirebaseAuth(page);
   const storageState = await context.storageState();
-  await context.close();
 
-  // Ensure indexedDB items are preserved in storageState format
   if ((!storageState.indexedDB || storageState.indexedDB.length === 0) && items.length > 0) {
     storageState.indexedDB = items;
   }
 
-  const authData = {
+  fs.writeFileSync(roleFile, JSON.stringify(storageState, null, 2), 'utf8');
+
+  const branchPrefixedFile = path.join(AUTH_DIR, `${branchId}-${role}.json`);
+  if (role !== 'admin' && roleFile !== branchPrefixedFile) {
+    fs.writeFileSync(branchPrefixedFile, JSON.stringify(storageState, null, 2), 'utf8');
+  }
+
+  if (branchId === 'main' && role !== 'admin') {
+    const baseRoleFile = path.join(AUTH_DIR, `${role}.json`);
+    if (roleFile !== baseRoleFile) {
+      fs.writeFileSync(baseRoleFile, JSON.stringify(storageState, null, 2), 'utf8');
+    }
+  }
+
+  return {
     role,
+    branchId,
     email: roleCreds.email,
     items,
     storageState,
     savedAt: new Date().toISOString(),
   };
-
-  fs.writeFileSync(roleFile, JSON.stringify(storageState, null, 2), 'utf8');
-  return authData;
 }
 
 /**
- * Applies saved auth state to a new browser context so it opens pre-authenticated.
+ * Authenticates the active test `{ page, context }` directly: uses cached auth if present,
+ * otherwise signs in visibly on `page` so UI Mode always renders every interaction.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {import('@playwright/test').BrowserContext} context
+ * @param {'admin' | 'manager' | 'trainer' | 'receptionist'} role
+ * @param {string} [branchId='main']
+ * @param {string} [baseURL]
+ */
+async function authenticateSession(page, context, role, branchId = 'main', baseURL) {
+  const cached = readCachedAuthState(role, branchId);
+  if (cached) {
+    await applyAuthState(context, cached);
+    return cached;
+  }
+  return await loginAndSaveAuthState(page, context, role, branchId, baseURL);
+}
+
+/**
+ * Gets cached Firebase auth data for a given role and branch, or performs login once and caches it to disk.
+ * Used by standalone setup scripts (auth.setup.js).
+ *
+ * @param {import('@playwright/test').Browser} browser
+ * @param {'admin' | 'manager' | 'trainer' | 'receptionist'} role
+ * @param {string} [branchIdOrBaseURL='main']
+ * @param {string} [maybeBaseURL]
+ */
+async function getOrSaveAuthState(browser, role, branchIdOrBaseURL = 'main', maybeBaseURL) {
+  let branchId = 'main';
+  let baseURL = 'https://scorefit-dev.web.app';
+
+  if (typeof branchIdOrBaseURL === 'string' && (branchIdOrBaseURL.startsWith('http://') || branchIdOrBaseURL.startsWith('https://'))) {
+    baseURL = branchIdOrBaseURL;
+    branchId = 'main';
+  } else if (branchIdOrBaseURL) {
+    branchId = branchIdOrBaseURL;
+    if (maybeBaseURL) baseURL = maybeBaseURL;
+  }
+
+  if (!fs.existsSync(AUTH_DIR)) {
+    fs.mkdirSync(AUTH_DIR, { recursive: true });
+  }
+
+  const cached = readCachedAuthState(role, branchId);
+  if (cached) {
+    return cached;
+  }
+
+  const roleCreds = resolveCredentials(role, branchId);
+  const context = await browser.newContext();
+  const page = await context.newPage();
+
+  try {
+    const authData = await loginAndSaveAuthState(page, context, role, branchId, baseURL);
+    await context.close();
+    return authData;
+  } catch (err) {
+    await context.close();
+    throw new Error(
+      `Failed to authenticate for [${branchId}] ${role} (${roleCreds.email}): ${err.message}. ` +
+      `Please verify credentials in tests/support/credentials.js or .env`
+    );
+  }
+}
+
+/**
+ * Applies saved auth state to a browser context so it navigates pre-authenticated.
  * @param {import('@playwright/test').BrowserContext} context
  * @param {any} authData
  */
@@ -145,9 +276,30 @@ async function applyAuthState(context, authData) {
   if (items.length > 0) {
     await context.addInitScript(injectIndexedDB, items);
   }
+
+  if (authData?.storageState?.cookies?.length > 0) {
+    try {
+      await context.addCookies(authData.storageState.cookies);
+    } catch {}
+  }
+
+  if (authData?.storageState?.origins?.length > 0) {
+    await context.addInitScript((origins) => {
+      for (const origin of origins) {
+        if (origin.localStorage) {
+          for (const item of origin.localStorage) {
+            try {
+              window.localStorage.setItem(item.name, item.value);
+            } catch {}
+          }
+        }
+      }
+    }, authData.storageState.origins);
+  }
 }
 
 module.exports = {
+  authenticateSession,
   getOrSaveAuthState,
   applyAuthState,
   injectIndexedDB,

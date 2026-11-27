@@ -15,11 +15,25 @@ class BasePage {
   }
 
   /**
-   * Navigate to a relative path and wait for progress indicators to settle.
+   * Navigate to a relative path and wait for the SPA root & progress indicators to settle.
+   * Automatically recovers once if a transient CDN reset leaves the SPA root blank.
    * @param {string} path
    */
   async navigate(path) {
     await this.page.goto(path);
+    const mounted = await this.page.locator('#root').evaluate((el) => el && el.children.length > 0).catch(() => false);
+    if (!mounted) {
+      await this.page.waitForFunction(
+        () => {
+          const root = document.getElementById('root');
+          return !!(root && root.children.length > 0);
+        },
+        null,
+        { timeout: 8000 }
+      ).catch(async () => {
+        await this.page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
+      });
+    }
     await this.waitForAppReady();
   }
 
@@ -29,6 +43,26 @@ class BasePage {
   async waitForAppReady() {
     await this.progressBar.waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
     await this.page.waitForLoadState('domcontentloaded').catch(() => {});
+  }
+
+  /**
+   * If any post-login banner, popup, or trial modal is present with a "Later" or "Got it" button, click it.
+   * @param {number} [timeout=3000]
+   */
+  async dismissBannerIfPresent(timeout = 3000) {
+    const dismissButton = this.page.getByRole('button', { name: /^(later|got it)$/i })
+      .or(this.page.locator('button, [role="button"]').filter({ hasText: /later|got it/i }))
+      .or(this.page.locator('[data-testid*="later" i], [aria-label*="later" i]'))
+      .first();
+
+    try {
+      if (await dismissButton.isVisible({ timeout })) {
+        await dismissButton.click();
+        await this.waitForAppReady();
+      }
+    } catch {
+      // Banner not present or already dismissed; continue cleanly
+    }
   }
 
   /**
@@ -50,6 +84,18 @@ class BasePage {
       .or(this.navSidebar.getByText(label, { exact: false }));
     await navItem.first().click();
     await this.waitForAppReady();
+  }
+
+  /**
+   * Switch and ensure active branch if branch selector is available.
+   * Standardized to: 'Main Branch', 'max branch', 'basic branch'.
+   * Delegates to dedicated BranchPage POM.
+   * @param {string} branchName
+   */
+  async selectBranch(branchName) {
+    const { BranchPage } = require('./BranchPage.js');
+    const branchPage = new BranchPage(this.page);
+    await branchPage.ensureBranch(branchName);
   }
 }
 

@@ -15,6 +15,64 @@ const ROLES = {
 };
 
 /**
+ * Multi-Branch Configuration.
+ * ScoreFit branches with dedicated staff and shared administrator.
+ */
+const BRANCHES = [
+  {
+    id: 'main',
+    name: 'Main Branch',
+    description: 'Default / Primary gym branch',
+  },
+  {
+    id: 'max-plan',
+    name: 'max branch',
+    description: 'Max branch with dedicated staff',
+  },
+  {
+    id: 'basic-plan',
+    name: 'basic branch',
+    description: 'Basic branch with dedicated staff',
+  },
+];
+
+/**
+ * Roles per branch:
+ * - Admin is common across all branches
+ * - Manager, Receptionist, Trainer are branch-specific
+ */
+const BRANCH_ROLES = [
+  {
+    role: 'admin',
+    label: 'Admin',
+    isCommon: true,
+    canAddMember: true,
+    description: 'Common across all branches with full management capability',
+  },
+  {
+    role: 'manager',
+    label: 'Manager',
+    isCommon: false,
+    canAddMember: true,
+    description: 'Branch-specific manager with operational permissions',
+  },
+  {
+    role: 'receptionist',
+    label: 'Receptionist',
+    isCommon: false,
+    canAddMember: true,
+    description: 'Branch-specific receptionist with member registration permissions',
+  },
+  {
+    role: 'trainer',
+    label: 'Trainer',
+    isCommon: false,
+    canAddMember: false,
+    description: 'Branch-specific trainer with member creation restriction',
+  },
+];
+
+/**
  * Feature-level RBAC Permissions Matrix.
  * Consumed by parameterised E2E test suites in tests/e2e/.
  */
@@ -429,6 +487,8 @@ const RBAC_MATRIX = RBAC_DATA_MATRIX.reduce((acc, curr) => {
 
 module.exports = {
   ROLES,
+  BRANCHES,
+  BRANCH_ROLES,
   PERMISSIONS,
   RBAC_DATA_MATRIX,
   RBAC_MATRIX,

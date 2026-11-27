@@ -199,6 +199,7 @@ class MembersPage extends BasePage {
    */
   async goto() {
     await this.navigate('/members');
+    await this.dismissBannerIfPresent();
   }
 
   /**
