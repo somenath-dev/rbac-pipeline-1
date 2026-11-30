@@ -79,6 +79,11 @@ class MembersPage extends BasePage {
     this.popoverMenu = page.locator('[role="menu"], .MuiPopover-root, .MuiMenu-root');
     this.menuItemEdit = page.getByRole('menuitem', { name: /^edit$/i })
       .or(this.popoverMenu.getByRole('menuitem', { name: /^edit$/i }));
+    this.menuItemDelete = page.getByRole('menuitem', { name: /delete member|^delete$/i })
+      .or(this.popoverMenu.getByRole('menuitem', { name: /delete/i }));
+    this.deleteMemberDialog = page.getByRole('dialog').filter({ hasText: /delete member\??/i });
+    this.deleteConfirmCheckbox = this.deleteMemberDialog.locator('input[type="checkbox"]');
+    this.confirmDeleteMemberButton = this.deleteMemberDialog.getByRole('button', { name: /^delete member$/i });
 
     // ==========================================
     // 5. Pagination Controls
@@ -266,11 +271,12 @@ class MembersPage extends BasePage {
   }
 
   /**
-   * Fills out the member edit dialogue form with name and phone number.
+   * Fills out the member edit dialogue form with name, phone number, and gender.
    * Matches exact DOM elements:
    * Name: <input name="name" autocomplete="name" pattern="[A-Za-z\s]*" ...> -> [textbox "Name"]
    * Phone: <input name="phone" autocomplete="tel" inputmode="numeric" ...> -> [textbox "Phone"]
-   * @param {{ name?: string, phone?: string }} details
+   * Gender: button[aria-label="Gender Male" | "Gender Female" | "Gender Other"]
+   * @param {{ name?: string, phone?: string, gender?: 'male' | 'female' | 'other' }} details
    */
   async fillEditMemberDetails(details) {
     const dialog = this.editMemberDialog.first();
@@ -300,6 +306,97 @@ class MembersPage extends BasePage {
       await this.page.keyboard.press('Backspace');
       await phoneInput.fill(details.phone);
     }
+
+    if (details.gender) {
+      const normalized = details.gender.toLowerCase();
+      const genderBtn = normalized === 'female'
+        ? dialog.locator('button[aria-label="Gender Female"]').or(dialog.getByRole('button', { name: /^female$/i }))
+        : (normalized === 'other'
+          ? dialog.locator('button[aria-label="Gender Other"]').or(dialog.getByRole('button', { name: /^other$/i }))
+          : dialog.locator('button[aria-label="Gender Male"]').or(dialog.getByRole('button', { name: /^male$/i })));
+
+      await expect(genderBtn.first()).toBeVisible({ timeout: 5000 });
+      await genderBtn.first().click();
+    }
+  }
+
+  /**
+   * Opens the Edit Member dialog for a given table row via the direct Edit icon or More actions menu.
+   * Strictly skips the Sell button.
+   * @param {import('@playwright/test').Locator} targetRow
+   */
+  async openEditDialogForRow(targetRow) {
+    await this.scrollTableRight();
+
+    const directEditBtn = this.getEditButtonForRow(targetRow).first();
+    if (await directEditBtn.isVisible({ timeout: 1500 }).catch(() => false)) {
+      await directEditBtn.scrollIntoViewIfNeeded().catch(() => {});
+      await directEditBtn.click({ timeout: 5000 });
+    } else {
+      const moreBtn = this.getMoreButtonForRow(targetRow).first();
+      await expect(moreBtn).toBeVisible({ timeout: 10000 });
+      await moreBtn.scrollIntoViewIfNeeded().catch(() => {});
+      await moreBtn.click({ timeout: 5000 });
+
+      const editMenuItem = this.page.getByRole('menuitem', { name: /edit member|edit details|^edit$/i })
+        .or(this.page.locator('[role="menu"] [role="menuitem"], .MuiMenu-list [role="menuitem"]').filter({ hasText: /edit/i }))
+        .first();
+      await expect(editMenuItem).toBeVisible({ timeout: 5000 });
+      await editMenuItem.click({ timeout: 5000 });
+    }
+
+    await this.waitForAppReady();
+    await expect(this.editMemberDialog.first()).toBeVisible({ timeout: 15000 });
+    return this.editMemberDialog.first();
+  }
+
+  /**
+   * Opens the Delete Member confirmation dialog for a given table row via the direct Delete icon or More actions menu.
+   * @param {import('@playwright/test').Locator} targetRow
+   */
+  async openDeleteDialogForRow(targetRow) {
+    await this.scrollTableRight();
+
+    const directDeleteBtn = this.getDeleteButtonForRow(targetRow).first();
+    if (await directDeleteBtn.isVisible({ timeout: 1500 }).catch(() => false)) {
+      await directDeleteBtn.scrollIntoViewIfNeeded().catch(() => {});
+      await directDeleteBtn.click({ timeout: 5000 });
+    } else {
+      const moreBtn = this.getMoreButtonForRow(targetRow).first();
+      await expect(moreBtn).toBeVisible({ timeout: 10000 });
+      await moreBtn.scrollIntoViewIfNeeded().catch(() => {});
+      await moreBtn.click({ timeout: 5000 });
+
+      const deleteMenuItem = this.page.getByRole('menuitem', { name: /delete member|^delete$/i })
+        .or(this.page.locator('[role="menu"] [role="menuitem"], .MuiMenu-list [role="menuitem"]').filter({ hasText: /delete/i }))
+        .first();
+      await expect(deleteMenuItem).toBeVisible({ timeout: 5000 });
+      await deleteMenuItem.click({ timeout: 5000 });
+    }
+
+    await this.waitForAppReady();
+    await expect(this.deleteMemberDialog.first()).toBeVisible({ timeout: 15000 });
+    return this.deleteMemberDialog.first();
+  }
+
+  /**
+   * Checks the confirmation checkbox inside the Delete Member dialog and clicks the Delete member confirm button.
+   */
+  async confirmDeleteMember() {
+    const dialog = this.deleteMemberDialog.first();
+    await expect(dialog).toBeVisible({ timeout: 10000 });
+
+    const checkbox = this.deleteConfirmCheckbox.first();
+    await expect(checkbox).toBeVisible({ timeout: 5000 });
+    if (!(await checkbox.isChecked().catch(() => false))) {
+      await checkbox.check({ timeout: 5000 });
+    }
+
+    const confirmBtn = this.confirmDeleteMemberButton.first();
+    await expect(confirmBtn).toBeEnabled({ timeout: 5000 });
+    await confirmBtn.click({ timeout: 5000 });
+    await expect(dialog).toBeHidden({ timeout: 15000 });
+    await this.waitForAppReady();
   }
 
   /**
@@ -340,12 +437,15 @@ class MembersPage extends BasePage {
 
   /**
    * Retrieve the delete button for a specific row or within the member table.
-   * @param {string | RegExp} [nameOrCode]
+   * @param {string | RegExp | number | import('@playwright/test').Locator} [identifier]
    */
-  getDeleteButtonForRow(nameOrCode) {
-    if (nameOrCode) {
-      return this.getRowByText(nameOrCode).locator('button[aria-label="Delete"], [data-testid*="delete"]')
-        .or(this.getRowByText(nameOrCode).getByRole('button', { name: /delete/i }));
+  getDeleteButtonForRow(identifier) {
+    if (identifier !== undefined) {
+      const row = typeof identifier === 'number'
+        ? this.getRowByIndex(identifier)
+        : (typeof identifier === 'object' && identifier.first ? identifier : this.getRowByText(identifier));
+      return row.locator('button[aria-label*="delete" i], [data-testid*="delete" i]')
+        .or(row.getByRole('button', { name: /delete/i }));
     }
     return this.rowDeleteButton;
   }

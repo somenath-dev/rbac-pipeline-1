@@ -47,21 +47,22 @@ class BasePage {
 
   /**
    * If any post-login banner, popup, or trial modal is present with a "Later" or "Got it" button, click it.
-   * @param {number} [timeout=3000]
+   * Uses bounded waitFor/click timeouts and waits for hide to avoid hanging on exit animations.
+   * @param {number} [timeout=2500]
    */
-  async dismissBannerIfPresent(timeout = 3000) {
+  async dismissBannerIfPresent(timeout = 2500) {
     const dismissButton = this.page.getByRole('button', { name: /^(later|got it)$/i })
-      .or(this.page.locator('button, [role="button"]').filter({ hasText: /later|got it/i }))
+      .or(this.page.locator('[role="dialog"] button, .MuiDialog-root button').filter({ hasText: /later|got it/i }))
       .or(this.page.locator('[data-testid*="later" i], [aria-label*="later" i]'))
       .first();
 
     try {
-      if (await dismissButton.isVisible({ timeout })) {
-        await dismissButton.click();
-        await this.waitForAppReady();
-      }
+      await dismissButton.waitFor({ state: 'visible', timeout });
+      await dismissButton.click({ timeout: 3000 });
+      await dismissButton.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
+      await this.waitForAppReady();
     } catch {
-      // Banner not present or already dismissed; continue cleanly
+      // Banner not present or finished closing during transition; continue cleanly
     }
   }
 

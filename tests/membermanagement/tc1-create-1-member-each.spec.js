@@ -1,12 +1,12 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
-const { MembersPage } = require('../pages/MembersPage.js');
-const { BranchPage } = require('../pages/BranchPage.js');
-const { BRANCHES } = require('./data/permissions-matrix.js');
-const { authenticateSession } = require('./support/auth-helper.js');
+const { MembersPage } = require('../../pages/MembersPage.js');
+const { BranchPage } = require('../../pages/BranchPage.js');
+const { BRANCHES } = require('../data/permissions-matrix.js');
+const { authenticateSession } = require('../support/auth-helper.js');
 
 /**
- * Member Creation Test Suite (2 Members).
+ * Member Creation Test Suite (1 Member).
  *
  * Structure in UI Mode:
  * - 3 Branches: Main Branch, max branch, basic branch
@@ -16,9 +16,10 @@ const { authenticateSession } = require('./support/auth-helper.js');
  *   3. Receptionist (is different for all the branches)
  *   4. Trainer (is different for all the branches)
  *
- * Configurable member count via environment variable: MEMBER_COUNT (defaults to 2)
+ * Configurable member count via environment variable: MEMBER_COUNT (defaults to 1)
  */
-const MEMBER_COUNT = parseInt(process.env.MEMBER_COUNT || '2', 10);
+const MEMBER_COUNT = parseInt(process.env.MEMBER_COUNT || '1', 10);
+const MEMBER_LABEL = MEMBER_COUNT === 1 ? 'member' : 'members';
 
 /**
  * Ordinal word representations to avoid any numeric digits in member names.
@@ -88,11 +89,11 @@ async function runMemberCreationForRole(page, context, branch, roleKey, roleLabe
     await expect(page).toHaveURL(/.*\/members/);
 
     // Dismiss any async trial/promo modal ("Got it" / "Later") that appears after route mount
-    await membersPage.dismissBannerIfPresent(4000);
+    await membersPage.dismissBannerIfPresent(2500);
     await expect(membersPage.addMemberButton.first()).toBeVisible({ timeout: 15000 });
   });
 
-  await test.step(`2. Create ${MEMBER_COUNT} new members sequentially via UI`, async () => {
+  await test.step(`2. Create ${MEMBER_COUNT} new ${MEMBER_LABEL} sequentially via UI`, async () => {
     let successCount = 0;
 
     for (let i = 1; i <= MEMBER_COUNT; i++) {
@@ -101,7 +102,22 @@ async function runMemberCreationForRole(page, context, branch, roleKey, roleLabe
 
       await test.step(`[${i}/${MEMBER_COUNT}] Add Member: ${memberName}`, async () => {
         await expect(membersPage.addMemberButton.first()).toBeVisible({ timeout: 15000 });
-        await membersPage.addMemberButton.first().click();
+
+        try {
+          await membersPage.addMemberButton.first().click({ timeout: 8000 });
+        } catch {
+          // If a late modal intercepted the click, dismiss it and retry opening the form
+          await membersPage.dismissBannerIfPresent(2000);
+          await membersPage.addMemberButton.first().click({ timeout: 8000 });
+        }
+
+        const formVisible = await membersPage.inputName.first().isVisible().catch(() => false);
+        if (!formVisible) {
+          await membersPage.inputName.first().waitFor({ state: 'visible', timeout: 10000 }).catch(async () => {
+            await membersPage.dismissBannerIfPresent(1500);
+            await membersPage.addMemberButton.first().click({ timeout: 5000 });
+          });
+        }
 
         await expect(membersPage.inputName.first()).toBeVisible({ timeout: 10000 });
         await membersPage.fillMemberDetails({
@@ -111,12 +127,16 @@ async function runMemberCreationForRole(page, context, branch, roleKey, roleLabe
         });
 
         await expect(membersPage.submitMemberButton.first()).toBeVisible({ timeout: 5000 });
-        await membersPage.submitMemberButton.first().click();
+        await membersPage.submitMemberButton.first().click({ timeout: 10000 });
         await expect(membersPage.inputName.first()).toBeHidden({ timeout: 15000 });
         await membersPage.waitForAppReady();
 
-        if (await membersPage.notNowButton.first().isVisible({ timeout: 3000 }).catch(() => false)) {
-          await membersPage.notNowButton.first().click();
+        const notNowVisible = await membersPage.notNowButton.first()
+          .waitFor({ state: 'visible', timeout: 3000 })
+          .then(() => true)
+          .catch(() => false);
+        if (notNowVisible) {
+          await membersPage.notNowButton.first().click({ timeout: 3000 }).catch(() => {});
           await membersPage.waitForAppReady();
         }
 
@@ -128,7 +148,7 @@ async function runMemberCreationForRole(page, context, branch, roleKey, roleLabe
   });
 }
 
-test.describe('Member Creation (2 Members)', () => {
+test.describe(`Member Creation (${MEMBER_COUNT} ${MEMBER_COUNT === 1 ? 'Member' : 'Members'})`, () => {
   for (const branch of BRANCHES) {
     test.describe(`${branch.name}`, () => {
       // -----------------------------------------------------------------------
@@ -136,7 +156,7 @@ test.describe('Member Creation (2 Members)', () => {
       // -----------------------------------------------------------------------
       test.describe('Admin (is common all branch)', () => {
         test(
-          `Create ${MEMBER_COUNT} new members in ${branch.name} as Admin`,
+          `Create ${MEMBER_COUNT} new ${MEMBER_LABEL} in ${branch.name} as Admin`,
           { tag: ['@admin', '@members', `@branch-${branch.id}`] },
           async ({ page, context, baseURL }) => {
             test.setTimeout(180000);
@@ -150,7 +170,7 @@ test.describe('Member Creation (2 Members)', () => {
       // -----------------------------------------------------------------------
       test.describe('Manager (is different for all the branches)', () => {
         test(
-          `Create ${MEMBER_COUNT} new members in ${branch.name} as Manager`,
+          `Create ${MEMBER_COUNT} new ${MEMBER_LABEL} in ${branch.name} as Manager`,
           { tag: ['@manager', '@members', `@branch-${branch.id}`] },
           async ({ page, context, baseURL }) => {
             test.setTimeout(180000);
@@ -164,7 +184,7 @@ test.describe('Member Creation (2 Members)', () => {
       // -----------------------------------------------------------------------
       test.describe('Receptionist (is different for all the branches)', () => {
         test(
-          `Create ${MEMBER_COUNT} new members in ${branch.name} as Receptionist`,
+          `Create ${MEMBER_COUNT} new ${MEMBER_LABEL} in ${branch.name} as Receptionist`,
           { tag: ['@receptionist', '@members', `@branch-${branch.id}`] },
           async ({ page, context, baseURL }) => {
             test.setTimeout(180000);

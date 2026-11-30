@@ -47,6 +47,8 @@ const BRANCH_ROLES = [
     label: 'Admin',
     isCommon: true,
     canAddMember: true,
+    canEditMember: true,
+    canDeleteMember: true,
     description: 'Common across all branches with full management capability',
   },
   {
@@ -54,6 +56,8 @@ const BRANCH_ROLES = [
     label: 'Manager',
     isCommon: false,
     canAddMember: true,
+    canEditMember: true,
+    canDeleteMember: false,
     description: 'Branch-specific manager with operational permissions',
   },
   {
@@ -61,6 +65,8 @@ const BRANCH_ROLES = [
     label: 'Receptionist',
     isCommon: false,
     canAddMember: true,
+    canEditMember: true,
+    canDeleteMember: false,
     description: 'Branch-specific receptionist with member registration permissions',
   },
   {
@@ -68,7 +74,9 @@ const BRANCH_ROLES = [
     label: 'Trainer',
     isCommon: false,
     canAddMember: false,
-    description: 'Branch-specific trainer with member creation restriction',
+    canEditMember: false,
+    canDeleteMember: false,
+    description: 'Branch-specific trainer with member creation, edit, and delete restriction',
   },
 ];
 

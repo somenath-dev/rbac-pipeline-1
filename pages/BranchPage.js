@@ -64,12 +64,15 @@ class BranchPage extends BasePage {
   }
 
   /**
-   * Reads the currently displayed active branch text from the UI.
+   * Reads the currently displayed active branch text from the UI without side effects.
+   * @param {number} [waitTimeout=4000]
    * @returns {Promise<string>}
    */
-  async getCurrentBranchText() {
-    await this.dismissBannerIfPresent();
-    const isVisible = await this.branchTrigger.isVisible({ timeout: 5000 }).catch(() => false);
+  async getCurrentBranchText(waitTimeout = 4000) {
+    if (waitTimeout > 0) {
+      await this.branchTrigger.waitFor({ state: 'visible', timeout: waitTimeout }).catch(() => {});
+    }
+    const isVisible = await this.branchTrigger.isVisible().catch(() => false);
     if (!isVisible) return '';
     const text = (await this.branchTrigger.innerText().catch(() => '')) || '';
     return text.replace(/\s+/g, ' ').trim();
@@ -83,7 +86,7 @@ class BranchPage extends BasePage {
     const keyword = this.getBranchKeyword(expectedBranchName);
     const keywordRegex = new RegExp(keyword, 'i');
 
-    await this.dismissBannerIfPresent();
+    await this.dismissBannerIfPresent(1500);
     await expect(this.branchTrigger).toBeVisible({ timeout: 10000 });
 
     // Verify button displays target branch and has finished any transition
@@ -95,30 +98,39 @@ class BranchPage extends BasePage {
    * Opens the branch selection dropdown menu.
    */
   async openBranchMenu() {
-    await this.dismissBannerIfPresent();
+    await this.dismissBannerIfPresent(1500);
     await this.branchTrigger.waitFor({ state: 'visible', timeout: 5000 });
-    await this.branchTrigger.click();
+    try {
+      await this.branchTrigger.click({ timeout: 5000 });
+    } catch {
+      await this.dismissBannerIfPresent(2000);
+      await this.branchTrigger.click({ timeout: 5000 });
+    }
     await this.page.waitForTimeout(500);
   }
 
   /**
    * Switches to the specified branch and waits for transition to complete.
    * Restores the starting route if switching branches redirects to Dashboard ('/').
+   * Retries once if Firestore/SPA navigation transiently reverts the selected branch.
    * @param {string} targetBranchName - 'Main Branch' | 'max branch' | 'basic branch'
    */
   async switchBranch(targetBranchName) {
     const keyword = this.getBranchKeyword(targetBranchName);
     const keywordRegex = new RegExp(keyword, 'i');
 
-    await this.dismissBannerIfPresent();
+    await this.dismissBannerIfPresent(1500);
 
-    const isVisible = await this.branchTrigger.isVisible({ timeout: 5000 }).catch(() => false);
+    const isVisible = await this.branchTrigger
+      .waitFor({ state: 'visible', timeout: 5000 })
+      .then(() => true)
+      .catch(() => false);
     if (!isVisible) {
       return;
     }
 
     // Check if already on the target branch
-    let currentText = await this.getCurrentBranchText();
+    let currentText = await this.getCurrentBranchText(0);
     if (keywordRegex.test(currentText) && !/switching/i.test(currentText)) {
       return;
     }
@@ -126,47 +138,60 @@ class BranchPage extends BasePage {
     // Remember current path (e.g. '/members') because ScoreFit redirects to '/' on branch switch
     const startPath = new URL(this.page.url()).pathname;
 
-    // Open dropdown menu
-    await this.openBranchMenu();
+    for (let retry = 0; retry < 2; retry++) {
+      // Open dropdown menu
+      await this.openBranchMenu();
 
-    // Select the option matching target keyword
-    const option = this.menuItems.filter({ hasText: keywordRegex }).first();
-    await option.waitFor({ state: 'visible', timeout: 5000 });
-    await option.click();
+      // Select the option matching target keyword
+      const option = this.menuItems.filter({ hasText: keywordRegex }).first();
+      await option.waitFor({ state: 'visible', timeout: 5000 });
+      await option.click({ timeout: 5000 });
 
-    // Wait for "Switching branch…" transition to complete
-    for (let attempt = 0; attempt < 20; attempt++) {
-      await this.page.waitForTimeout(1000);
-      currentText = await this.getCurrentBranchText();
+      // Wait for "Switching branch…" transition to complete
+      for (let attempt = 0; attempt < 20; attempt++) {
+        await this.page.waitForTimeout(1000);
+        currentText = await this.getCurrentBranchText(0);
+        if (keywordRegex.test(currentText) && !/switching/i.test(currentText)) {
+          break;
+        }
+      }
+
+      // Allow Firestore user doc / activeBranchId snapshot to settle after UI text updates
+      await this.page.waitForTimeout(600);
+
+      // Dismiss any popup that appears upon branch switch (e.g. trial reminder)
+      await this.dismissBannerIfPresent(1500);
+      await this.waitForAppReady();
+
+      // If ScoreFit redirected away from the test's route (e.g. to '/'), return cleanly via SPA sidebar
+      const currentPath = new URL(this.page.url()).pathname;
+      if (startPath && startPath !== '/' && currentPath !== startPath) {
+        if (/^\/members/i.test(startPath)) {
+          const membersNav = this.page.locator('nav').getByRole('link', { name: /^members$/i })
+            .or(this.page.locator('nav').getByRole('button', { name: /^members$/i }))
+            .or(this.navSidebar.getByText(/^members$/i))
+            .first();
+          const navVisible = await membersNav.waitFor({ state: 'visible', timeout: 4000 }).then(() => true).catch(() => false);
+          if (navVisible) {
+            await membersNav.click({ timeout: 5000 });
+            await this.waitForAppReady();
+          } else {
+            await this.navigate(startPath);
+          }
+        } else {
+          await this.navigate(startPath);
+        }
+        await this.dismissBannerIfPresent(1500);
+      }
+
+      currentText = await this.getCurrentBranchText(4000);
       if (keywordRegex.test(currentText) && !/switching/i.test(currentText)) {
         break;
       }
     }
 
-    // Dismiss any popup that appears upon branch switch (e.g. trial reminder)
-    await this.dismissBannerIfPresent();
-    await this.waitForAppReady();
-
-    // Verify branch switch was successful
+    // Strictly verify branch switch was successful
     await this.verifyBranch(targetBranchName);
-
-    // If ScoreFit redirected away from the test's route (e.g. to '/'), return cleanly via sidebar or goto
-    const currentPath = new URL(this.page.url()).pathname;
-    if (startPath && startPath !== '/' && currentPath !== startPath) {
-      if (/^\/members/i.test(startPath)) {
-        const membersNav = this.page.locator('nav').getByRole('button', { name: /^members$/i }).first();
-        if (await membersNav.isVisible({ timeout: 3000 }).catch(() => false)) {
-          await membersNav.click();
-          await this.waitForAppReady();
-        } else {
-          await this.navigate(startPath);
-        }
-      } else {
-        await this.navigate(startPath);
-      }
-      await this.dismissBannerIfPresent();
-      await this.verifyBranch(targetBranchName);
-    }
   }
 
   /**
