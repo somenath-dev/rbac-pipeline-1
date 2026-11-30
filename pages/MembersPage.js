@@ -153,9 +153,18 @@ class MembersPage extends BasePage {
     // ==========================================
     // 7. Member Profile / Details Drawer & Dialog
     // ==========================================
-    this.memberDetailsDrawer = page.locator('.MuiDrawer-paper, [role="dialog"], .member-profile-drawer')
-      .filter({ hasText: /member details|profile|membership|status/i })
-      .or(page.locator('.MuiDrawer-root'));
+    this.memberDetailsDrawer = page.locator('.MuiDrawer-paperAnchorRight, [role="dialog"], .member-profile-drawer')
+      .filter({ hasText: /member details|profile|membership|status|overview|trainings/i })
+      .or(page.locator('.MuiDrawer-paperAnchorRight'));
+    this.memberProfileDrawer = page.locator('.MuiDrawer-paperAnchorRight, [role="dialog"]')
+      .filter({ hasText: /MEMBERSHIP|Overview|Trainings|Insights/i });
+    this.memberTabList = this.memberProfileDrawer.locator('[role="radiogroup"]').first();
+    this.trainingsTab = this.memberProfileDrawer.locator('[data-testid="member-tab-trainings"]')
+      .or(this.memberProfileDrawer.locator('button[role="radio"], button').filter({ hasText: /^trainings$/i }));
+    this.assignStepDialog = page.locator('.MuiDialog-paper:visible, [role="dialog"]:visible')
+      .filter({ hasText: /step 2 of 2|assign to/i });
+    this.confirmAssignToMemberButton = this.assignStepDialog.locator('button:visible')
+      .filter({ hasText: /^assign to /i });
     this.memberProfileHeader = page.locator('h6, h5, .MuiTypography-h6, .member-header-name');
     this.currentPlanBadge = page.locator('[data-field="planName"], .plan-badge, [data-testid="current-plan"]');
 
@@ -572,8 +581,121 @@ class MembersPage extends BasePage {
     }
 
     await this.waitForAppReady();
-    await expect(this.memberDetailsDrawer.first()).toBeVisible({ timeout: 10000 });
-    return this.memberDetailsDrawer.first();
+    await expect(this.memberProfileDrawer.first().or(this.memberDetailsDrawer.first())).toBeVisible({ timeout: 10000 });
+    return this.memberProfileDrawer.first();
+  }
+
+  /**
+   * Horizontally scrolls the drawer's scrollable tab list so trailing tabs like "Trainings" are visible.
+   */
+  async scrollDrawerTabListRight() {
+    const drawer = this.memberProfileDrawer.first();
+    await expect(drawer).toBeVisible({ timeout: 10000 });
+    await drawer.evaluate((dlg) => {
+      const lists = dlg.querySelectorAll('[role="radiogroup"], [role="tablist"], .MuiTabs-scroller');
+      for (const el of lists) {
+        if (el.scrollWidth > el.clientWidth) {
+          el.scrollLeft = el.scrollWidth;
+        }
+      }
+    });
+    const tab = this.trainingsTab.first();
+    if (await tab.count()) {
+      await tab.scrollIntoViewIfNeeded().catch(() => {});
+    }
+    await this.page.waitForTimeout(400);
+  }
+
+  /**
+   * Scrolls the member drawer tab list and opens the Trainings (Assigned Training) tab.
+   */
+  async openTrainingsTab() {
+    await this.scrollDrawerTabListRight();
+    const tab = this.trainingsTab.first();
+    await expect(tab).toBeVisible({ timeout: 10000 });
+    await expect(tab).toBeEnabled({ timeout: 10000 });
+    await tab.click({ timeout: 5000 });
+    await this.waitForAppReady();
+    await expect(this.getTrainingCategoryButton('Workouts')).toBeVisible({ timeout: 10000 });
+  }
+
+  /**
+   * Returns the visible segmented control / filter chip button inside the Trainings tab.
+   * Scoped to `:visible` because inactive category panels stay mounted in the DOM.
+   * @param {'Workouts' | 'Yoga' | 'Cardio' | 'Diet'} category
+   */
+  getTrainingCategoryButton(category) {
+    return this.memberProfileDrawer.first()
+      .locator('button[role="radio"]:visible, button:visible, .MuiChip-root:visible')
+      .filter({ hasText: new RegExp(`^${category}$`, 'i') })
+      .first();
+  }
+
+  /**
+   * Clicks a segmented control / filter chip ("Workouts", "Yoga", "Cardio", "Diet") inside Trainings.
+   * @param {'Workouts' | 'Yoga' | 'Cardio' | 'Diet'} category
+   */
+  async selectTrainingCategory(category) {
+    const segBtn = this.getTrainingCategoryButton(category);
+    await expect(segBtn).toBeVisible({ timeout: 10000 });
+    await segBtn.click({ timeout: 5000 });
+    await expect(segBtn).toHaveAttribute('aria-checked', 'true', { timeout: 5000 }).catch(() => {});
+    await this.page.waitForTimeout(500);
+  }
+
+  /**
+   * Selects a training category, picks an available item card, clicks its Assign button,
+   * confirms "Assign to <member>" in Step 2, and verifies the item appears under "Currently assigned".
+   * If no available items remain in that category (e.g. small branches across repeated runs),
+   * unassigns one currently assigned item first so assignment remains repeatable.
+   *
+   * @param {'Workouts' | 'Yoga' | 'Cardio' | 'Diet'} category
+   * @returns {Promise<{ category: string, planName: string }>}
+   */
+  async assignFirstTrainingInCategory(category) {
+    await this.selectTrainingCategory(category);
+    const drawer = this.memberProfileDrawer.first();
+
+    const unassignButtons = drawer.locator('button[aria-label^="Unassign "]:visible');
+    let assignBtn = drawer.locator('button:visible:enabled').filter({ hasText: /^assign$/i }).first();
+    let hasAvailable = await assignBtn.isVisible({ timeout: 2500 }).catch(() => false);
+
+    if (!hasAvailable) {
+      const preCleanupCount = await unassignButtons.count().catch(() => 0);
+      const existingUnassign = drawer.locator('button[aria-label^="Unassign "]:visible:enabled').first();
+      if (preCleanupCount > 0 && await existingUnassign.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await existingUnassign.click({ timeout: 5000 });
+        await expect(unassignButtons).toHaveCount(preCleanupCount - 1, { timeout: 10000 });
+        await this.waitForAppReady();
+        assignBtn = drawer.locator('button:visible:enabled').filter({ hasText: /^assign$/i }).first();
+      }
+    }
+
+    await expect(assignBtn, `Expected an enabled Assign button in "${category}"`).toBeVisible({ timeout: 10000 });
+    const unassignBefore = await unassignButtons.count().catch(() => 0);
+
+    const rawAriaLabel = (await assignBtn.getAttribute('aria-label')) || '';
+    const planName = rawAriaLabel.replace(/^Assign\s+/i, '').trim();
+
+    await assignBtn.scrollIntoViewIfNeeded().catch(() => {});
+    await assignBtn.click({ timeout: 5000 });
+
+    const stepDialog = this.assignStepDialog.last();
+    await expect(stepDialog).toBeVisible({ timeout: 10000 });
+    const confirmBtn = stepDialog.locator('button:visible').filter({ hasText: /^assign to /i }).first();
+    await expect(confirmBtn).toBeEnabled({ timeout: 5000 });
+    await confirmBtn.click({ timeout: 5000 });
+
+    await expect(stepDialog).toBeHidden({ timeout: 15000 });
+    await this.waitForAppReady();
+
+    await expect(unassignButtons).toHaveCount(unassignBefore + 1, { timeout: 10000 });
+    if (planName) {
+      const unassignBtn = drawer.getByRole('button', { name: `Unassign ${planName}`, exact: true }).first();
+      await expect(unassignBtn).toBeVisible({ timeout: 10000 });
+    }
+
+    return { category, planName };
   }
 
   /**
