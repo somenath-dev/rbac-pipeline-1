@@ -19,6 +19,7 @@ class PlansPage extends BasePage {
     // Default to membership plans; call gotoMembership() or gotoSession()
     this.membershipUrl = '/plans';
     this.sessionUrl = '/session-plans';
+    this.facilityPlansUrl = '/facility-plans';
     this.url = this.membershipUrl;
 
     // ==========================================
@@ -420,14 +421,34 @@ class PlansPage extends BasePage {
   }
 
   async editServicePlan(identifier, updates = {}) {
-    const editBtn = this.getEditButtonForRow(identifier);
+    const editBtn = this.getEditButtonForRow(identifier).first();
     await editBtn.waitFor({ state: 'visible', timeout: 10000 });
     await editBtn.click();
-    await this.serviceDialog.waitFor({ state: 'visible', timeout: 5000 });
-    if (updates.name)         { await this.serviceNameInput.clear(); await this.serviceNameInput.fill(updates.name); }
-    if (updates.price !== undefined) { await this.servicePriceInput.clear(); await this.servicePriceInput.fill(String(updates.price)); }
-    if (updates.validityDays !== undefined) { await this.validityDaysInput.clear(); await this.validityDaysInput.fill(String(updates.validityDays)); }
-    if (updates.numberOfClasses !== undefined) { await this.numberOfSessionsInput.clear(); await this.numberOfSessionsInput.fill(String(updates.numberOfClasses)); }
+    await this.serviceDialog.waitFor({ state: 'visible', timeout: 8000 });
+    if (updates.name) {
+      await this.serviceNameInput.clear();
+      await this.serviceNameInput.fill(updates.name);
+    }
+    if (updates.numberOfClasses !== undefined) {
+      await this.numberOfSessionsInput.clear();
+      await this.numberOfSessionsInput.fill(String(updates.numberOfClasses));
+    }
+    if (updates.validityDays !== undefined) {
+      await this.validityDaysInput.clear();
+      await this.validityDaysInput.fill(String(updates.validityDays));
+    }
+    if (updates.sessionMinutes !== undefined && (await this.sessionMinutesInput.isVisible({ timeout: 500 }).catch(() => false))) {
+      await this.sessionMinutesInput.clear();
+      await this.sessionMinutesInput.fill(String(updates.sessionMinutes));
+    }
+    if (updates.price !== undefined) {
+      await this.servicePriceInput.clear();
+      await this.servicePriceInput.fill(String(updates.price));
+    }
+    if (updates.description !== undefined) {
+      await this.serviceDescriptionInput.clear();
+      await this.serviceDescriptionInput.fill(updates.description);
+    }
     if (typeof updates.isActive === 'boolean' && (await this.serviceIsActiveCheckbox.isVisible({ timeout: 500 }).catch(() => false))) {
       const isChecked = await this.serviceIsActiveCheckbox.isChecked();
       if (isChecked !== updates.isActive) await this.serviceIsActiveCheckbox.setChecked(updates.isActive);
@@ -438,15 +459,39 @@ class PlansPage extends BasePage {
   }
 
   async deleteServicePlan(identifier, confirm = true) {
-    const deleteBtn = this.getDeleteButtonForRow(identifier);
+    const deleteBtn = this.getDeleteButtonForRow(identifier).first();
     await deleteBtn.waitFor({ state: 'visible', timeout: 10000 });
     await deleteBtn.click();
-    await this.deleteDialog.waitFor({ state: 'visible', timeout: 5000 });
-    if (confirm) await this.deleteConfirmButton.click();
-    else         await this.deleteCancelButton.click();
+    await this.deleteDialog.waitFor({ state: 'visible', timeout: 8000 });
+    if (confirm) await this.deleteConfirmButton.first().click();
+    else         await this.deleteCancelButton.first().click();
     await this.deleteDialog.waitFor({ state: 'hidden', timeout: 10000 });
     await this.waitForAppReady();
   }
+
+  // ==========================================
+  // Facility Plans Delegation  (/facility-plans -> FacilitiesPage)
+  // ==========================================
+
+  _getFacilitiesPom() {
+    if (!this._facilitiesPom) {
+      const { FacilitiesPage } = require('./FacilitiesPage.js');
+      this._facilitiesPom = new FacilitiesPage(this.page);
+    }
+    return this._facilitiesPom;
+  }
+
+  get addFacilityPlanButton() { return this._getFacilitiesPom().addFacilityPlanButton; }
+  get facilityPlanSearchInput() { return this._getFacilitiesPom().facilityPlanSearchInput; }
+  get facilityPlanDialog() { return this._getFacilitiesPom().facilityPlanDialog; }
+
+  async gotoFacilityPlans() { return this._getFacilitiesPom().gotoFacilityPlans(); }
+  async clearFacilityPlanSearch() { return this._getFacilitiesPom().clearFacilityPlanSearch(); }
+  async searchFacilityPlan(query) { return this._getFacilitiesPom().searchFacilityPlan(query); }
+  async openAddFacilityPlan() { return this._getFacilitiesPom().openAddFacilityPlan(); }
+  async createFacilityPlan(options) { return this._getFacilitiesPom().createFacilityPlan(options); }
+  async editFacilityPlan(identifier, updates) { return this._getFacilitiesPom().editFacilityPlan(identifier, updates); }
+  async deleteFacilityPlan(identifier, confirm = true) { return this._getFacilitiesPom().deleteFacilityPlan(identifier, confirm); }
 }
 
 // ==========================================

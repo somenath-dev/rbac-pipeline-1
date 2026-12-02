@@ -90,14 +90,30 @@ class FacilitiesPage extends BasePage {
       .or(page.locator('button[aria-label="Facility Plan search"]'));
 
     this.facilityPlanDialog = page.getByRole('dialog')
-      .filter({ hasText: /facility plan|create facility plan|edit facility plan/i });
+      .filter({ hasText: /create facility plan|edit facility plan|facility name/i });
     this.facilityPlanDialogCloseButton = this.facilityPlanDialog.getByRole('button', { name: /close/i })
       .or(this.facilityPlanDialog.locator('button[aria-label="close"]'));
-    this.planNameInput = this.facilityPlanDialog.locator('input[name="name"]');
     this.facilityPlanTypeCombobox = this.facilityPlanDialog.locator('.MuiFormControl-root').filter({ hasText: /facility type/i }).locator('[role="combobox"]');
-    this.priceInput = this.facilityPlanDialog.locator('input[name="price"]');
-    this.planDepositAmountInput = this.facilityPlanDialog.locator('input[name="depositAmount"]');
-    this.validityDaysInput = this.facilityPlanDialog.locator('input[name="validityDays"]');
+    this.facilityPlanAssignableButton = this.facilityPlanDialog.getByRole('button', { name: 'Assignable', exact: true });
+    this.facilityPlanRedeemableButton = this.facilityPlanDialog.getByRole('button', { name: 'Redeemable', exact: true });
+    this.planNameInput = this.facilityPlanDialog.getByLabel(/facility name/i)
+      .or(this.facilityPlanDialog.locator('.MuiFormControl-root').filter({ hasText: /facility name/i }).locator('input'));
+    this.facilityPlanTotalUnitsInput = this.facilityPlanDialog.getByLabel(/total units/i)
+      .or(this.facilityPlanDialog.locator('.MuiFormControl-root').filter({ hasText: /total units/i }).locator('input'));
+    this.validityDaysInput = this.facilityPlanDialog.getByLabel(/valid for/i)
+      .or(this.facilityPlanDialog.locator('.MuiFormControl-root').filter({ hasText: /valid for/i }).locator('input'));
+    this.facilityPlanPrefixInput = this.facilityPlanDialog.getByLabel(/prefix/i)
+      .or(this.facilityPlanDialog.locator('.MuiFormControl-root').filter({ hasText: /^prefix/i }).locator('input'));
+    this.facilityPlanStartingNumberInput = this.facilityPlanDialog.getByLabel(/starting number/i)
+      .or(this.facilityPlanDialog.locator('.MuiFormControl-root').filter({ hasText: /starting number/i }).locator('input'));
+    this.facilityPlanPaidButton = this.facilityPlanDialog.getByRole('button', { name: /^paid$/i });
+    this.facilityPlanFreeButton = this.facilityPlanDialog.getByRole('button', { name: /^free$/i });
+    this.priceInput = this.facilityPlanDialog.locator('.MuiFormControl-root').filter({ hasText: /^price/i }).locator('input')
+      .or(this.facilityPlanDialog.locator('input[name="price"]'));
+    this.planDepositAmountInput = this.facilityPlanDialog.locator('.MuiFormControl-root').filter({ hasText: /^deposit/i }).locator('input')
+      .or(this.facilityPlanDialog.locator('input[name="depositAmount"]'));
+    this.facilityPlanRefundableButton = this.facilityPlanDialog.getByRole('button', { name: 'Refundable', exact: true });
+    this.facilityPlanNonRefundableButton = this.facilityPlanDialog.getByRole('button', { name: 'Non-refundable', exact: true });
     this.deliveryTypeCombobox = this.facilityPlanDialog.locator('.MuiFormControl-root').filter({ hasText: /delivery type/i }).locator('[role="combobox"]');
     this.assignmentCombobox = this.facilityPlanDialog.locator('.MuiFormControl-root').filter({ hasText: /asset assignment/i }).locator('[role="combobox"]');
     this.membershipRequirementCombobox = this.facilityPlanDialog.locator('.MuiFormControl-root').filter({ hasText: /membership required/i }).locator('[role="combobox"]');
@@ -106,10 +122,10 @@ class FacilitiesPage extends BasePage {
       .or(this.facilityPlanDialog.locator('input[placeholder*="Enter"]'));
     this.includeRedeemableUnitsCheckbox = this.facilityPlanDialog.locator('label').filter({ hasText: /include redeemable units/i }).locator('input[type="checkbox"]');
     this.facilityPlanDescriptionInput = this.facilityPlanDialog.locator('textarea[name="description"]');
-    this.facilityPlanIsActiveCheckbox = this.facilityPlanDialog.locator('label').filter({ hasText: /active/i }).locator('input[type="checkbox"]');
+    this.facilityPlanIsActiveCheckbox = this.facilityPlanDialog.locator('label').filter({ hasText: /active/i }).locator('input[type="checkbox"]').first();
     this.facilityPlanCancelButton = this.facilityPlanDialog.getByRole('button', { name: 'Cancel', exact: true });
-    this.facilityPlanSaveButton = this.facilityPlanDialog.getByRole('button', { name: 'Save', exact: true })
-      .or(this.facilityPlanDialog.locator('button[type="submit"]'));
+    this.facilityPlanSaveButton = this.facilityPlanDialog.getByRole('button', { name: /^(create facility|save)$/i })
+      .or(this.facilityPlanDialog.locator('button[type="submit"]')).first();
 
     // Column headers for /facility-plans
     this.colHeaderName = page.getByRole('columnheader', { name: /^name$/i });
@@ -210,8 +226,9 @@ class FacilitiesPage extends BasePage {
 
   /** @param {string} identifier */
   getRow(identifier) {
+    const escaped = String(identifier).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     return this.dataGrid.locator('.MuiDataGrid-row')
-      .filter({ hasText: new RegExp(identifier, 'i') }).first();
+      .filter({ hasText: new RegExp(escaped, 'i') }).first();
   }
 
   /** @param {string} identifier */
@@ -268,6 +285,7 @@ class FacilitiesPage extends BasePage {
 
   async gotoFacilityPlans() {
     await this.navigate(this.plansUrl);
+    await this.dismissBannerIfPresent();
     await this.facilityPlanSearchInput.waitFor({ state: 'visible', timeout: 20000 });
   }
 
@@ -347,6 +365,12 @@ class FacilitiesPage extends BasePage {
   // Facility Plans Methods  (CreateFacilityPlanPage)
   // ==========================================
 
+  async clearFacilityPlanSearch() {
+    await this.facilityPlanSearchInput.waitFor({ state: 'visible', timeout: 10000 });
+    await this.facilityPlanSearchInput.clear();
+    await this.page.waitForTimeout(500);
+  }
+
   async searchFacilityPlan(query) {
     await this.facilityPlanSearchInput.waitFor({ state: 'visible', timeout: 10000 });
     await this.facilityPlanSearchInput.clear();
@@ -355,50 +379,153 @@ class FacilitiesPage extends BasePage {
   }
 
   async openAddFacilityPlan() {
-    await this.addFacilityPlanButton.waitFor({ state: 'visible', timeout: 10000 });
-    await this.addFacilityPlanButton.click();
-    await this.facilityPlanDialog.waitFor({ state: 'visible', timeout: 5000 });
+    await this.dismissBannerIfPresent(1000);
+    await this.addFacilityPlanButton.first().waitFor({ state: 'visible', timeout: 10000 });
+    await this.addFacilityPlanButton.first().click();
+    await this.facilityPlanDialog.waitFor({ state: 'visible', timeout: 8000 });
   }
 
-  async createFacilityPlan({ name, price, validityDays, depositAmount, description, tags = [], isActive = true }) {
+  /**
+   * @param {import('@playwright/test').Locator} combobox
+   * @param {string|RegExp} optionPattern
+   */
+  async selectFacilityPlanOption(combobox, optionPattern) {
+    await combobox.waitFor({ state: 'visible', timeout: 5000 });
+    await combobox.click();
+    const pattern = optionPattern instanceof RegExp ? optionPattern : new RegExp(optionPattern, 'i');
+    const opt = this.page.getByRole('option', { name: pattern }).first();
+    await opt.waitFor({ state: 'visible', timeout: 5000 });
+    await opt.click();
+  }
+
+  async createFacilityPlan({
+    name,
+    facilityType,
+    mode,
+    totalUnits,
+    validityDays = 30,
+    prefix,
+    startingNumber,
+    pricing,
+    price = 300,
+    depositAmount,
+    depositPolicy,
+    membershipRequirement,
+    accessPolicy,
+    description,
+    tags = [],
+    isActive,
+  }) {
     await this.openAddFacilityPlan();
-    await this.planNameInput.fill(name);
-    await this.priceInput.fill(String(price));
-    await this.validityDaysInput.fill(String(validityDays));
-    if (depositAmount !== undefined) await this.planDepositAmountInput.fill(String(depositAmount));
-    if (description) await this.facilityPlanDescriptionInput.fill(description);
-    for (const tag of tags) {
-      await this.facilityPlanTagsInput.fill(tag);
-      await this.facilityPlanTagsInput.press('Enter');
+    if (facilityType) {
+      await this.selectFacilityPlanOption(this.facilityPlanTypeCombobox, new RegExp(`^${facilityType}$`, 'i'));
     }
-    if (typeof isActive === 'boolean') {
+    if (mode && /redeemable/i.test(mode) && (await this.facilityPlanRedeemableButton.isVisible({ timeout: 500 }).catch(() => false))) {
+      await this.facilityPlanRedeemableButton.click();
+    } else if (mode && /assignable/i.test(mode) && (await this.facilityPlanAssignableButton.isVisible({ timeout: 500 }).catch(() => false))) {
+      await this.facilityPlanAssignableButton.click();
+    }
+    await this.planNameInput.first().clear();
+    await this.planNameInput.first().fill(name);
+    if (totalUnits !== undefined && (await this.facilityPlanTotalUnitsInput.first().isVisible({ timeout: 500 }).catch(() => false))) {
+      await this.facilityPlanTotalUnitsInput.first().clear();
+      await this.facilityPlanTotalUnitsInput.first().fill(String(totalUnits));
+    }
+    if (validityDays !== undefined) {
+      await this.validityDaysInput.first().clear();
+      await this.validityDaysInput.first().fill(String(validityDays));
+    }
+    if (prefix !== undefined && (await this.facilityPlanPrefixInput.first().isVisible({ timeout: 500 }).catch(() => false))) {
+      await this.facilityPlanPrefixInput.first().clear();
+      await this.facilityPlanPrefixInput.first().fill(String(prefix));
+    }
+    if (startingNumber !== undefined && (await this.facilityPlanStartingNumberInput.first().isVisible({ timeout: 500 }).catch(() => false))) {
+      await this.facilityPlanStartingNumberInput.first().clear();
+      await this.facilityPlanStartingNumberInput.first().fill(String(startingNumber));
+    }
+    if (pricing && /free/i.test(pricing) && (await this.facilityPlanFreeButton.isVisible({ timeout: 500 }).catch(() => false))) {
+      await this.facilityPlanFreeButton.click();
+    } else {
+      if (pricing && /paid/i.test(pricing) && (await this.facilityPlanPaidButton.isVisible({ timeout: 500 }).catch(() => false))) {
+        await this.facilityPlanPaidButton.click();
+      }
+      if (price !== undefined && (await this.priceInput.first().isVisible({ timeout: 500 }).catch(() => false))) {
+        await this.priceInput.first().clear();
+        await this.priceInput.first().fill(String(price));
+      }
+    }
+    if (depositAmount !== undefined && (await this.planDepositAmountInput.first().isVisible({ timeout: 500 }).catch(() => false))) {
+      await this.planDepositAmountInput.first().clear();
+      await this.planDepositAmountInput.first().fill(String(depositAmount));
+    }
+    if (depositPolicy && /non-refundable/i.test(depositPolicy) && (await this.facilityPlanNonRefundableButton.isVisible({ timeout: 500 }).catch(() => false))) {
+      await this.facilityPlanNonRefundableButton.click();
+    } else if (depositPolicy && /refundable/i.test(depositPolicy) && (await this.facilityPlanRefundableButton.isVisible({ timeout: 500 }).catch(() => false))) {
+      await this.facilityPlanRefundableButton.click();
+    }
+    if (membershipRequirement) {
+      await this.selectFacilityPlanOption(this.membershipRequirementCombobox, membershipRequirement);
+    }
+    if (accessPolicy) {
+      await this.selectFacilityPlanOption(this.accessPolicyCombobox, accessPolicy);
+    }
+    if (description && (await this.facilityPlanDescriptionInput.isVisible({ timeout: 500 }).catch(() => false))) {
+      await this.facilityPlanDescriptionInput.fill(description);
+    }
+    if (tags.length > 0 && (await this.facilityPlanTagsInput.isVisible({ timeout: 500 }).catch(() => false))) {
+      for (const tag of tags) {
+        await this.facilityPlanTagsInput.fill(tag);
+        await this.facilityPlanTagsInput.press('Enter');
+      }
+    }
+    if (typeof isActive === 'boolean' && (await this.facilityPlanIsActiveCheckbox.isVisible({ timeout: 500 }).catch(() => false))) {
       const isChecked = await this.facilityPlanIsActiveCheckbox.isChecked();
       if (isChecked !== isActive) await this.facilityPlanIsActiveCheckbox.setChecked(isActive);
     }
     await this.facilityPlanSaveButton.click();
+    await this.facilityPlanDialog.waitFor({ state: 'hidden', timeout: 15000 });
+    await this.waitForAppReady();
   }
 
-  async editFacilityPlan(identifier, updates) {
-    const editBtn = this.getEditButtonForRow(identifier);
+  async editFacilityPlan(identifier, updates = {}) {
+    const editBtn = this.getEditButtonForRow(identifier).first();
+    await editBtn.waitFor({ state: 'visible', timeout: 10000 });
     await editBtn.click();
-    await this.facilityPlanDialog.waitFor({ state: 'visible', timeout: 5000 });
-    if (updates.name) { await this.planNameInput.clear(); await this.planNameInput.fill(updates.name); }
-    if (updates.price !== undefined) { await this.priceInput.clear(); await this.priceInput.fill(String(updates.price)); }
-    if (updates.depositAmount !== undefined) { await this.planDepositAmountInput.clear(); await this.planDepositAmountInput.fill(String(updates.depositAmount)); }
-    if (updates.validityDays !== undefined) { await this.validityDaysInput.clear(); await this.validityDaysInput.fill(String(updates.validityDays)); }
-    if (typeof updates.isActive === 'boolean') {
+    await this.facilityPlanDialog.waitFor({ state: 'visible', timeout: 8000 });
+    if (updates.name) {
+      await this.planNameInput.first().clear();
+      await this.planNameInput.first().fill(updates.name);
+    }
+    if (updates.price !== undefined && (await this.priceInput.first().isVisible({ timeout: 500 }).catch(() => false))) {
+      await this.priceInput.first().clear();
+      await this.priceInput.first().fill(String(updates.price));
+    }
+    if (updates.depositAmount !== undefined && (await this.planDepositAmountInput.first().isVisible({ timeout: 500 }).catch(() => false))) {
+      await this.planDepositAmountInput.first().clear();
+      await this.planDepositAmountInput.first().fill(String(updates.depositAmount));
+    }
+    if (updates.validityDays !== undefined && (await this.validityDaysInput.first().isVisible({ timeout: 500 }).catch(() => false))) {
+      await this.validityDaysInput.first().clear();
+      await this.validityDaysInput.first().fill(String(updates.validityDays));
+    }
+    if (typeof updates.isActive === 'boolean' && (await this.facilityPlanIsActiveCheckbox.isVisible({ timeout: 500 }).catch(() => false))) {
       const isChecked = await this.facilityPlanIsActiveCheckbox.isChecked();
       if (isChecked !== updates.isActive) await this.facilityPlanIsActiveCheckbox.setChecked(updates.isActive);
     }
     await this.facilityPlanSaveButton.click();
+    await this.facilityPlanDialog.waitFor({ state: 'hidden', timeout: 15000 });
+    await this.waitForAppReady();
   }
 
   async deleteFacilityPlan(identifier, confirm = true) {
-    const deleteBtn = this.getDeleteButtonForRow(identifier);
+    const deleteBtn = this.getDeleteButtonForRow(identifier).first();
+    await deleteBtn.waitFor({ state: 'visible', timeout: 10000 });
     await deleteBtn.click();
-    await this.deleteDialog.waitFor({ state: 'visible', timeout: 5000 });
-    if (confirm) await this.deleteConfirmButton.click();
-    else         await this.deleteCancelButton.click();
+    await this.deleteDialog.waitFor({ state: 'visible', timeout: 8000 });
+    if (confirm) await this.deleteConfirmButton.first().click();
+    else         await this.deleteCancelButton.first().click();
+    await this.deleteDialog.waitFor({ state: 'hidden', timeout: 10000 });
+    await this.waitForAppReady();
   }
 
   // ==========================================
