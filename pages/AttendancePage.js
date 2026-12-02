@@ -45,7 +45,7 @@ class AttendancePage extends BasePage {
     // 4. DataGrid & Attendance Log Table
     // ==========================================
     this.dataGrid = page.locator('.MuiDataGrid-root, [role="grid"]');
-    this.tableRows = page.locator('.MuiDataGrid-row, [role="row"]');
+    this.tableRows = page.locator('.MuiDataGrid-row');
     this.tableCells = page.locator('.MuiDataGrid-cell, [role="gridcell"]');
 
     // Column Headers
@@ -145,10 +145,24 @@ class AttendancePage extends BasePage {
   // ==========================================
 
   /**
-   * Navigates to the Attendance page.
+   * Navigates to the Attendance page and dismisses any post-login modal if present.
    */
   async goto() {
     await this.navigate('/attendance');
+    await this.dismissBannerIfPresent();
+  }
+
+  /**
+   * Clears any active search query in the attendance search box.
+   */
+  async clearSearch() {
+    const input = this.searchInput.first();
+    if (await input.isVisible({ timeout: 2000 }).catch(() => false)) {
+      await input.clear().catch(() => {});
+      await this.page.keyboard.press('Enter').catch(() => {});
+      await this.waitForAppReady();
+      await this.page.waitForTimeout(400);
+    }
   }
 
   /**
@@ -156,9 +170,13 @@ class AttendancePage extends BasePage {
    * @param {string} query
    */
   async search(query) {
-    await this.searchInput.fill(query);
+    const input = this.searchInput.first();
+    await expect(input).toBeVisible({ timeout: 10000 });
+    await input.clear().catch(() => {});
+    await input.fill(query);
     await this.page.keyboard.press('Enter');
     await this.waitForAppReady();
+    await this.page.waitForTimeout(500);
   }
 
   /**
@@ -275,6 +293,68 @@ class AttendancePage extends BasePage {
     }
 
     await this.savePunch();
+  }
+
+  /**
+   * Finds a candidate person (Member or Staff) whose status shows "This will count as check-in."
+   * inside Manual Punch and saves the check-in punch. If all inspected candidates are already
+   * checked in, checks out candidate 0 first and then punches them in so the check-in flow stays repeatable.
+   *
+   * @param {'member' | 'staff'} targetType
+   * @returns {Promise<string>} Checked-in person's display name
+   */
+  async checkInAvailablePerson(targetType = 'member') {
+    await this.openManualPunchModal();
+    await this.selectTarget(targetType);
+    await this.page.waitForTimeout(400);
+
+    await this.openPersonDropdown();
+    const totalOptions = await this.personOptions.count().catch(() => 0);
+    expect(totalOptions, `Expected at least 1 ${targetType} option in Manual Punch`).toBeGreaterThan(0);
+
+    const maxAttempts = Math.min(totalOptions, 10);
+    let selectedName = '';
+    let foundCheckIn = false;
+
+    for (let idx = 0; idx < maxAttempts; idx++) {
+      if (idx === 0) {
+        const opt = this.personOptions.nth(0);
+        await opt.scrollIntoViewIfNeeded().catch(() => {});
+        await opt.click();
+      } else {
+        await this.selectOtherMember(idx);
+      }
+
+      await this.page.waitForTimeout(600);
+      selectedName = ((await this.personCombobox.first().inputValue().catch(() => '')) || '').trim();
+
+      if (await this.isCountAsCheckInShown()) {
+        foundCheckIn = true;
+        break;
+      }
+    }
+
+    if (!foundCheckIn) {
+      // Everyone tested is currently IN; check out option 0 first so they can check back in cleanly
+      await this.selectOtherMember(0);
+      await this.page.waitForTimeout(600);
+      selectedName = ((await this.personCombobox.first().inputValue().catch(() => '')) || '').trim();
+      await this.savePunch();
+      await expect(this.manualPunchDialog.first()).toBeHidden({ timeout: 15000 });
+
+      await this.openManualPunchModal();
+      await this.selectTarget(targetType);
+      await this.selectPersonByIndex(0);
+      await this.page.waitForTimeout(600);
+      selectedName = ((await this.personCombobox.first().inputValue().catch(() => '')) || '').trim();
+    }
+
+    await expect(this.countAsCheckInText.first()).toBeVisible({ timeout: 5000 });
+    await this.savePunch();
+    await expect(this.manualPunchDialog.first()).toBeHidden({ timeout: 15000 });
+    await this.page.waitForTimeout(800);
+
+    return selectedName;
   }
 
   /**
@@ -486,36 +566,74 @@ class AttendancePage extends BasePage {
   }
 
   /**
+   * Retrieve the status cell ([data-field="status"]) for a specific row.
+   * @param {import('@playwright/test').Locator} row
+   */
+  getStatusCellForRow(row) {
+    return row.locator('[data-field="status"]');
+  }
+
+  /**
+   * Horizontally scrolls the attendance table rightwards so the Status and Actions (Check-out) columns are in view.
+   */
+  async scrollTableRight() {
+    await this.page.evaluate(() => {
+      const scrollers = document.querySelectorAll('.MuiDataGrid-virtualScroller, .MuiDataGrid-virtualScrollerContent, [role="grid"]');
+      for (const el of scrollers) {
+        if (el.scrollWidth > el.clientWidth) {
+          el.scrollLeft = el.scrollWidth;
+        }
+      }
+    });
+    await this.page.waitForTimeout(400);
+  }
+
+  /**
    * Filter table by Members category.
    */
   async filterByMembers() {
-    if (await this.membersTab.first().isVisible({ timeout: 3000 }).catch(() => false)) {
-      await this.membersTab.first().click();
-      await this.waitForAppReady();
-    }
+    await expect(this.membersTab.first()).toBeVisible({ timeout: 10000 });
+    await this.membersTab.first().click();
+    await this.waitForAppReady();
+    await this.page.waitForTimeout(500);
   }
 
   /**
-   * Get the check-out action button for a specific row.
+   * Filter table by Staff category.
+   */
+  async filterByStaff() {
+    await expect(this.staffTab.first()).toBeVisible({ timeout: 10000 });
+    await this.staffTab.first().click();
+    await this.waitForAppReady();
+    await this.page.waitForTimeout(500);
+  }
+
+  /**
+   * Get the check-out action button for a specific row (in Status or Actions column).
    * @param {import('@playwright/test').Locator} row
    */
   getCheckOutButtonForRow(row) {
-    return row.getByRole('button', { name: /check-?out|punch out|exit/i })
-      .or(row.locator('button[aria-label*="check" i], button[title*="check" i]'))
-      .or(row.locator('[data-field="status"] button, .MuiDataGrid-cell--withRenderer button'));
+    return row.getByRole('button', { name: /^check-?out$/i })
+      .or(row.locator('button[aria-label="Check-out"]'))
+      .or(row.locator('[data-field="status"] button, [data-field="actions"] button[aria-label*="check" i]'))
+      .or(row.locator('button[aria-label*="check-?out" i], button[title*="check" i]'));
   }
 
   /**
-   * Check out a member given their table row.
+   * Check out a member or staff given their table row.
+   * Scrolls horizontally to reveal the Status / Actions Check-out button cleanly.
    * @param {import('@playwright/test').Locator} row
    */
   async checkOutMember(row) {
-    const checkOutBtn = this.getCheckOutButtonForRow(row);
-    await expect(checkOutBtn.first()).toBeVisible({ timeout: 5000 });
-    await checkOutBtn.first().click();
+    await this.scrollTableRight();
+    const checkOutBtn = this.getCheckOutButtonForRow(row).first();
+    await expect(checkOutBtn).toBeVisible({ timeout: 5000 });
+    await checkOutBtn.scrollIntoViewIfNeeded().catch(() => {});
+    await checkOutBtn.click();
 
     // Confirm popup
     await expect(this.confirmCheckOutDialog.first()).toBeVisible({ timeout: 5000 });
+    await expect(this.confirmCheckOutButton.first()).toBeVisible({ timeout: 5000 });
     await this.confirmCheckOutButton.first().click();
     await expect(this.confirmCheckOutDialog.first()).toBeHidden({ timeout: 10000 });
     await this.waitForAppReady();

@@ -53,7 +53,7 @@ class PlansPage extends BasePage {
       .or(page.getByRole('radio', { name: /^active$/i }));
     this.membershipInactiveStatusFilter = page.getByRole('radio', { name: /^inactive/i });
 
-    this.planDialog = page.getByRole('dialog').filter({ hasText: /plan/i });
+    this.planDialog = page.getByRole('dialog').filter({ hasText: /create plan|edit plan|plan name/i });
     this.planDialogCloseButton = this.planDialog.getByRole('button', { name: /close/i })
       .or(this.planDialog.locator('button[aria-label="close"]'));
     this.planNameInput = this.planDialog.locator('input[name="name"]');
@@ -61,10 +61,10 @@ class PlansPage extends BasePage {
     this.planPriceInput = this.planDialog.locator('input[name="price"]');
     this.planTagsInput = this.planDialog.getByPlaceholder('Type and press Enter')
       .or(this.planDialog.locator('input[placeholder*="Enter"]'));
-    this.planIsActiveCheckbox = this.planDialog.locator('input[name="isActive"], input[type="checkbox"]');
+    this.planIsActiveCheckbox = this.planDialog.locator('input[name="isActive"], input[type="checkbox"]').first();
     this.planCancelButton = this.planDialog.getByRole('button', { name: 'Cancel', exact: true });
     this.planSaveButton = this.planDialog.getByRole('button', { name: 'Save', exact: true })
-      .or(this.planDialog.locator('button[type="submit"]'));
+      .or(this.planDialog.locator('button[type="submit"]')).first();
 
     // ==========================================
     // 3. SESSION / SERVICE PLANS controls
@@ -82,26 +82,34 @@ class PlansPage extends BasePage {
       .or(page.getByRole('radio', { name: /^active$/i }));
     this.serviceInactiveStatusFilter = page.getByRole('radio', { name: /^inactive/i });
 
-    this.serviceDialog = page.getByRole('dialog').filter({ hasText: /service|session/i });
+    this.serviceDialog = page.getByRole('dialog').filter({ hasText: /create service|edit service|service name/i });
     this.serviceDialogCloseButton = this.serviceDialog.getByRole('button', { name: /close/i })
       .or(this.serviceDialog.locator('button[aria-label="close"]'));
     this.serviceNameInput = this.serviceDialog.locator('input[name="name"]');
-    this.sessionTypeCombobox = this.serviceDialog.locator('.MuiFormControl-root').filter({ hasText: /session type/i }).locator('[role="combobox"]');
+    this.serviceTypeCombobox = this.serviceDialog.locator('.MuiFormControl-root').filter({ hasText: /service type|session type/i }).locator('[role="combobox"]');
+    this.sessionTypeCombobox = this.serviceTypeCombobox;
+    this.serviceCategoryCombobox = this.serviceDialog.locator('.MuiFormControl-root').filter({ hasText: /category/i }).locator('[role="combobox"]');
+    this.serviceRedeemableButton = this.serviceDialog.getByRole('button', { name: 'Redeemable', exact: true });
+    this.serviceAssignableButton = this.serviceDialog.getByRole('button', { name: 'Assignable', exact: true });
+    this.servicePaidButton = this.serviceDialog.getByRole('button', { name: 'Paid', exact: true });
+    this.serviceFreeButton = this.serviceDialog.getByRole('button', { name: 'Free', exact: true });
     this.servicePriceInput = this.serviceDialog.locator('input[name="price"]');
     this.validityDaysInput = this.serviceDialog.locator('input[name="validityDays"]');
-    this.assignmentCombobox = this.serviceDialog.locator('.MuiFormControl-root').filter({ hasText: /trainer assignment/i }).locator('[role="combobox"]');
+    this.sessionMinutesInput = this.serviceDialog.locator('input[name="sessionMinutes"]');
+    this.assignmentCombobox = this.serviceDialog.locator('.MuiFormControl-root').filter({ hasText: /assign staff at sale|trainer assignment/i }).locator('[role="combobox"]');
     this.membershipRequirementCombobox = this.serviceDialog.locator('.MuiFormControl-root').filter({ hasText: /membership required/i }).locator('[role="combobox"]');
     this.accessPolicyCombobox = this.serviceDialog.locator('.MuiFormControl-root').filter({ hasText: /gym access/i }).locator('[role="combobox"]');
     this.serviceTagsInput = this.serviceDialog.getByPlaceholder('Type and press Enter')
       .or(this.serviceDialog.locator('input[placeholder*="Enter"]'));
     this.includeSessionsCheckbox = this.serviceDialog.locator('label').filter({ hasText: /include sessions/i }).locator('input[type="checkbox"]');
     this.numberOfSessionsInput = this.serviceDialog.locator('input[name="numberOfClasses"]');
-    this.trainerCombobox = this.serviceDialog.locator('.MuiFormControl-root').filter({ hasText: /default trainer/i }).locator('[role="combobox"]');
+    this.trainerCombobox = this.serviceDialog.locator('.MuiFormControl-root').filter({ hasText: /default staff|default trainer/i }).locator('[role="combobox"]');
+    this.defaultStaffCombobox = this.trainerCombobox;
     this.serviceDescriptionInput = this.serviceDialog.locator('textarea[name="description"]');
-    this.serviceIsActiveCheckbox = this.serviceDialog.locator('label').filter({ hasText: /active/i }).locator('input[type="checkbox"]');
+    this.serviceIsActiveCheckbox = this.serviceDialog.locator('label').filter({ hasText: /active/i }).locator('input[type="checkbox"]').first();
     this.serviceCancelButton = this.serviceDialog.getByRole('button', { name: 'Cancel', exact: true });
     this.serviceSaveButton = this.serviceDialog.getByRole('button', { name: 'Save', exact: true })
-      .or(this.serviceDialog.locator('button[type="submit"]'));
+      .or(this.serviceDialog.locator('button[type="submit"]')).first();
 
     // ==========================================
     // 4. Shared: DataGrid, Search Scope, Pagination
@@ -143,8 +151,9 @@ class PlansPage extends BasePage {
 
   /** @param {string} identifier */
   getRow(identifier) {
+    const escaped = String(identifier).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     return this.dataGrid.locator('.MuiDataGrid-row')
-      .filter({ hasText: new RegExp(identifier, 'i') }).first();
+      .filter({ hasText: new RegExp(escaped, 'i') }).first();
   }
 
   /** @param {string} identifier */
@@ -176,16 +185,19 @@ class PlansPage extends BasePage {
 
   async goto() {
     await this.navigate(this.membershipUrl);
+    await this.dismissBannerIfPresent();
     await this.membershipSearchInput.waitFor({ state: 'visible', timeout: 20000 });
   }
 
   async gotoMembership() {
     await this.navigate(this.membershipUrl);
+    await this.dismissBannerIfPresent();
     await this.membershipSearchInput.waitFor({ state: 'visible', timeout: 20000 });
   }
 
   async gotoSession() {
     await this.navigate(this.sessionUrl);
+    await this.dismissBannerIfPresent();
     await this.sessionSearchInput.waitFor({ state: 'visible', timeout: 20000 });
   }
 
@@ -211,6 +223,12 @@ class PlansPage extends BasePage {
   // Membership Plan Methods  (PlansCreateMembershipPage)
   // ==========================================
 
+  async clearSearch() {
+    await this.membershipSearchInput.waitFor({ state: 'visible', timeout: 10000 });
+    await this.membershipSearchInput.clear();
+    await this.page.waitForTimeout(500);
+  }
+
   async searchMembership(query) {
     await this.membershipSearchInput.waitFor({ state: 'visible', timeout: 10000 });
     await this.membershipSearchInput.clear();
@@ -229,12 +247,13 @@ class PlansPage extends BasePage {
   }
 
   async openAddPlan() {
-    await this.addPlanButton.waitFor({ state: 'visible', timeout: 10000 });
-    await this.addPlanButton.click();
-    await this.planDialog.waitFor({ state: 'visible', timeout: 5000 });
+    await this.dismissBannerIfPresent(1000);
+    await this.addPlanButton.first().waitFor({ state: 'visible', timeout: 10000 });
+    await this.addPlanButton.first().click();
+    await this.planDialog.waitFor({ state: 'visible', timeout: 8000 });
   }
 
-  async createMembershipPlan({ name, duration, price, tags = [], isActive = true }) {
+  async createMembershipPlan({ name, duration = 30, price = 0, tags = [], isActive = true }) {
     await this.openAddPlan();
     await this.planNameInput.fill(name);
     await this.planDurationInput.fill(String(duration));
@@ -248,32 +267,62 @@ class PlansPage extends BasePage {
       if (isChecked !== isActive) await this.planIsActiveCheckbox.setChecked(isActive);
     }
     await this.planSaveButton.click();
+    await this.planDialog.waitFor({ state: 'hidden', timeout: 15000 });
+    await this.waitForAppReady();
   }
 
   async editPlan(identifier, updates = {}) {
-    const editBtn = this.getEditButtonForRow(identifier);
+    const editBtn = this.getEditButtonForRow(identifier).first();
     await editBtn.waitFor({ state: 'visible', timeout: 10000 });
     await editBtn.click();
-    await this.planDialog.waitFor({ state: 'visible', timeout: 5000 });
-    if (updates.name)     await this.planNameInput.fill(updates.name);
-    if (updates.duration) await this.planDurationInput.fill(String(updates.duration));
-    if (updates.price)    await this.planPriceInput.fill(String(updates.price));
-    if (typeof updates.isActive === 'boolean') await this.planIsActiveCheckbox.setChecked(updates.isActive);
+    await this.planDialog.waitFor({ state: 'visible', timeout: 8000 });
+    if (updates.name) {
+      await this.planNameInput.clear();
+      await this.planNameInput.fill(updates.name);
+    }
+    if (updates.duration !== undefined) {
+      await this.planDurationInput.clear();
+      await this.planDurationInput.fill(String(updates.duration));
+    }
+    if (updates.price !== undefined) {
+      await this.planPriceInput.clear();
+      await this.planPriceInput.fill(String(updates.price));
+    }
+    if (Array.isArray(updates.tags)) {
+      for (const tag of updates.tags) {
+        await this.planTagsInput.fill(tag);
+        await this.planTagsInput.press('Enter');
+      }
+    }
+    if (typeof updates.isActive === 'boolean') {
+      const isChecked = await this.planIsActiveCheckbox.isChecked();
+      if (isChecked !== updates.isActive) await this.planIsActiveCheckbox.setChecked(updates.isActive);
+    }
     await this.planSaveButton.click();
+    await this.planDialog.waitFor({ state: 'hidden', timeout: 15000 });
+    await this.waitForAppReady();
   }
 
   async deletePlan(identifier, confirm = true) {
-    const deleteBtn = this.getDeleteButtonForRow(identifier);
+    const deleteBtn = this.getDeleteButtonForRow(identifier).first();
     await deleteBtn.waitFor({ state: 'visible', timeout: 10000 });
     await deleteBtn.click();
-    await this.deleteDialog.waitFor({ state: 'visible', timeout: 5000 });
-    if (confirm) await this.deleteConfirmButton.click();
-    else         await this.deleteCancelButton.click();
+    await this.deleteDialog.waitFor({ state: 'visible', timeout: 8000 });
+    if (confirm) await this.deleteConfirmButton.first().click();
+    else         await this.deleteCancelButton.first().click();
+    await this.deleteDialog.waitFor({ state: 'hidden', timeout: 10000 });
+    await this.waitForAppReady();
   }
 
   // ==========================================
   // Service / Session Plan Methods  (CreateSessionPlansPage)
   // ==========================================
+
+  async clearSessionSearch() {
+    await this.sessionSearchInput.waitFor({ state: 'visible', timeout: 10000 });
+    await this.sessionSearchInput.clear();
+    await this.page.waitForTimeout(500);
+  }
 
   async searchSession(query) {
     await this.sessionSearchInput.waitFor({ state: 'visible', timeout: 10000 });
@@ -293,49 +342,110 @@ class PlansPage extends BasePage {
   }
 
   async openAddService() {
-    await this.addServiceButton.waitFor({ state: 'visible', timeout: 10000 });
-    await this.addServiceButton.click();
-    await this.serviceDialog.waitFor({ state: 'visible', timeout: 5000 });
+    await this.dismissBannerIfPresent(1000);
+    await this.addServiceButton.first().waitFor({ state: 'visible', timeout: 10000 });
+    await this.addServiceButton.first().click();
+    await this.serviceDialog.waitFor({ state: 'visible', timeout: 8000 });
   }
 
-  async createServicePlan({ name, price, validityDays, numberOfClasses, description, tags = [], isActive = true }) {
+  /**
+   * @param {import('@playwright/test').Locator} combobox
+   * @param {string|RegExp} optionPattern
+   */
+  async selectServiceOption(combobox, optionPattern) {
+    await combobox.waitFor({ state: 'visible', timeout: 5000 });
+    await combobox.click();
+    const pattern = optionPattern instanceof RegExp ? optionPattern : new RegExp(optionPattern, 'i');
+    const opt = this.page.getByRole('option', { name: pattern }).first();
+    await opt.waitFor({ state: 'visible', timeout: 5000 });
+    await opt.click();
+  }
+
+  async createServicePlan({
+    name,
+    price = 1500,
+    validityDays = 30,
+    numberOfClasses,
+    sessionMinutes,
+    description,
+    mode,
+    pricing,
+    serviceType,
+    category,
+    assignment,
+    membershipRequirement,
+    accessPolicy,
+    tags = [],
+    isActive,
+  }) {
     await this.openAddService();
+    if (serviceType) await this.selectServiceOption(this.serviceTypeCombobox, serviceType);
+    if (category) await this.selectServiceOption(this.serviceCategoryCombobox, category);
     await this.serviceNameInput.fill(name);
-    await this.servicePriceInput.fill(String(price));
-    await this.validityDaysInput.fill(String(validityDays));
-    if (numberOfClasses !== undefined) await this.numberOfSessionsInput.fill(String(numberOfClasses));
-    if (description) await this.serviceDescriptionInput.fill(description);
-    for (const tag of tags) {
-      await this.serviceTagsInput.fill(tag);
-      await this.serviceTagsInput.press('Enter');
+    if (mode && /assignable/i.test(mode)) {
+      await this.serviceAssignableButton.click();
+    } else if (mode && /redeemable/i.test(mode)) {
+      await this.serviceRedeemableButton.click();
     }
-    if (typeof isActive === 'boolean') {
+    if (numberOfClasses !== undefined) await this.numberOfSessionsInput.fill(String(numberOfClasses));
+    await this.validityDaysInput.fill(String(validityDays));
+    if (sessionMinutes !== undefined && (await this.sessionMinutesInput.isVisible({ timeout: 500 }).catch(() => false))) {
+      await this.sessionMinutesInput.fill(String(sessionMinutes));
+    }
+    if (pricing && /free/i.test(pricing)) {
+      await this.serviceFreeButton.click();
+    } else {
+      if (pricing && /paid/i.test(pricing)) await this.servicePaidButton.click();
+      if (price !== undefined && (await this.servicePriceInput.isVisible({ timeout: 500 }).catch(() => false))) {
+        await this.servicePriceInput.fill(String(price));
+      }
+    }
+    if (assignment) await this.selectServiceOption(this.assignmentCombobox, assignment);
+    if (membershipRequirement) await this.selectServiceOption(this.membershipRequirementCombobox, membershipRequirement);
+    if (accessPolicy) await this.selectServiceOption(this.accessPolicyCombobox, accessPolicy);
+    if (description) await this.serviceDescriptionInput.fill(description);
+    if (tags.length > 0 && (await this.serviceTagsInput.isVisible({ timeout: 500 }).catch(() => false))) {
+      for (const tag of tags) {
+        await this.serviceTagsInput.fill(tag);
+        await this.serviceTagsInput.press('Enter');
+      }
+    }
+    if (typeof isActive === 'boolean' && (await this.serviceIsActiveCheckbox.isVisible({ timeout: 500 }).catch(() => false))) {
       const isChecked = await this.serviceIsActiveCheckbox.isChecked();
       if (isChecked !== isActive) await this.serviceIsActiveCheckbox.setChecked(isActive);
     }
     await this.serviceSaveButton.click();
+    await this.serviceDialog.waitFor({ state: 'hidden', timeout: 15000 });
+    await this.waitForAppReady();
   }
 
-  async editServicePlan(identifier, updates) {
+  async editServicePlan(identifier, updates = {}) {
     const editBtn = this.getEditButtonForRow(identifier);
+    await editBtn.waitFor({ state: 'visible', timeout: 10000 });
     await editBtn.click();
     await this.serviceDialog.waitFor({ state: 'visible', timeout: 5000 });
     if (updates.name)         { await this.serviceNameInput.clear(); await this.serviceNameInput.fill(updates.name); }
     if (updates.price !== undefined) { await this.servicePriceInput.clear(); await this.servicePriceInput.fill(String(updates.price)); }
     if (updates.validityDays !== undefined) { await this.validityDaysInput.clear(); await this.validityDaysInput.fill(String(updates.validityDays)); }
-    if (typeof updates.isActive === 'boolean') {
+    if (updates.numberOfClasses !== undefined) { await this.numberOfSessionsInput.clear(); await this.numberOfSessionsInput.fill(String(updates.numberOfClasses)); }
+    if (typeof updates.isActive === 'boolean' && (await this.serviceIsActiveCheckbox.isVisible({ timeout: 500 }).catch(() => false))) {
       const isChecked = await this.serviceIsActiveCheckbox.isChecked();
       if (isChecked !== updates.isActive) await this.serviceIsActiveCheckbox.setChecked(updates.isActive);
     }
     await this.serviceSaveButton.click();
+    await this.serviceDialog.waitFor({ state: 'hidden', timeout: 15000 });
+    await this.waitForAppReady();
   }
 
   async deleteServicePlan(identifier, confirm = true) {
     const deleteBtn = this.getDeleteButtonForRow(identifier);
+    await deleteBtn.waitFor({ state: 'visible', timeout: 10000 });
     await deleteBtn.click();
     await this.deleteDialog.waitFor({ state: 'visible', timeout: 5000 });
     if (confirm) await this.deleteConfirmButton.click();
     else         await this.deleteCancelButton.click();
+    await this.deleteDialog.waitFor({ state: 'hidden', timeout: 10000 });
+    await this.waitForAppReady();
   }
 }
 
@@ -348,4 +458,5 @@ module.exports = {
   PlansMembershipPage:       PlansPage,
   CreateSessionPlansPage:    PlansPage,
   SessionPlansPage:          PlansPage,
+  ServicePlansPage:          PlansPage,
 };
