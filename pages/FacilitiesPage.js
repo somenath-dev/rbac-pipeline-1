@@ -496,9 +496,16 @@ class FacilitiesPage extends BasePage {
       await this.planNameInput.first().clear();
       await this.planNameInput.first().fill(updates.name);
     }
-    if (updates.price !== undefined && (await this.priceInput.first().isVisible({ timeout: 500 }).catch(() => false))) {
-      await this.priceInput.first().clear();
-      await this.priceInput.first().fill(String(updates.price));
+    if (updates.price !== undefined) {
+      if (updates.price > 0 && !(await this.priceInput.first().isVisible({ timeout: 500 }).catch(() => false))) {
+        if (await this.facilityPlanPaidButton.isVisible({ timeout: 500 }).catch(() => false)) {
+          await this.facilityPlanPaidButton.click();
+        }
+      }
+      if (await this.priceInput.first().isVisible({ timeout: 500 }).catch(() => false)) {
+        await this.priceInput.first().clear();
+        await this.priceInput.first().fill(String(updates.price));
+      }
     }
     if (updates.depositAmount !== undefined && (await this.planDepositAmountInput.first().isVisible({ timeout: 500 }).catch(() => false))) {
       await this.planDepositAmountInput.first().clear();

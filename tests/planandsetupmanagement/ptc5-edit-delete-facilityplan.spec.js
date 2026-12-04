@@ -8,26 +8,26 @@ const { authenticateSession } = require('../support/auth-helper.js');
 
 /**
  * Facility Plan Edit & Delete Test Suite across Multi-Branch & Multi-Role RBAC Architecture.
- * Follows the exact architecture of ptc4-create-facilityplan.spec.js, ptc1-edit-delete-membershipplan.spec.js,
- * and ptc3-edit-delete-serviceplan.spec.js, driven by permissions-matrix.js & rbac-matrix.js.
+ * Follows ptc4-create-facilityplan.spec.js and drives role capabilities from
+ * tests/data/permissions-matrix.js & tests/data/rbac-matrix.js.
  *
  * Route: /facility-plans (delegated cleanly via PlansPage -> FacilitiesPage POM)
  *
  * Structure in UI Mode:
  * - 3 Branches: Main Branch, max branch, basic branch
- * - 4 Roles per Branch:
- *   1. Admin (is common all branch)                  -> creates facility plan, edits same plan, verifies edit, deletes same edited plan, verifies removal
- *   2. Manager (is different for all the branches)   -> creates facility plan, edits same plan, verifies edit, verifies Delete action is hidden
+ * - Does NOT create a new plan; locates an existing facility plan in each branch:
+ *   1. Admin (is common all branch)                  -> selects existing facility plan, edits same plan, verifies edit, deletes same edited plan, verifies removal
+ *   2. Manager (is different for all the branches)   -> selects existing facility plan, edits same plan, verifies edit, verifies Delete action is hidden
  *   3. Receptionist (is different for all branches)  -> opens /facility-plans (read-only), verifies ACTIONS column, Edit, and Delete buttons are hidden
  *   4. Trainer (is different for all the branches)   -> verifies Facility plans card is hidden and direct /facility-plans route is blocked (/unauthorized)
  */
 
 /**
- * Generates initial and updated strictly alphabetic facility plan names.
+ * Generates an updated strictly alphabetic facility plan name.
  * @param {string} branchId
  * @param {string} roleLabel
  */
-function generateFacilityPlanNames(branchId, roleLabel) {
+function generateUpdatedFacilityPlanName(branchId, roleLabel) {
   const branchPrefix = branchId === 'main' ? 'Main' : (branchId === 'max-plan' ? 'Max' : 'Basic');
   const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   let suffix = '';
@@ -39,10 +39,7 @@ function generateFacilityPlanNames(branchId, roleLabel) {
   for (let k = suffix.length; k < 5; k++) {
     suffix += letters[Math.floor(Math.random() * letters.length)];
   }
-  return {
-    initName: `Fac EditInit ${branchPrefix} ${roleLabel} ${suffix}`,
-    updatedName: `Fac Edited ${branchPrefix} ${roleLabel} ${suffix}`,
-  };
+  return `Facility Plan Edited ${branchPrefix} ${roleLabel} ${suffix}`;
 }
 
 /**
@@ -58,7 +55,56 @@ function getRolePolicy(roleKey) {
   return { perm, rbac };
 }
 
-test.describe('Facility Plan Edit & Delete (Across Branches & Roles)', () => {
+/**
+ * Selects an existing facility plan from the DataGrid without creating any new record.
+ * Prefers an existing automated plan matching rolePattern or generic automated plans first,
+ * otherwise falls back to the first visible row in the branch table.
+ *
+ * @param {PlansPage} plansPage
+ * @param {RegExp} [preferredPattern]
+ */
+async function selectExistingFacilityPlan(plansPage, preferredPattern) {
+  await plansPage.clearFacilityPlanSearch();
+  await expect(
+    plansPage.dataRows.first(),
+    'Branch must have at least one existing facility plan in /facility-plans to edit/delete'
+  ).toBeVisible({ timeout: 15000 });
+
+  let targetRow = null;
+  if (preferredPattern) {
+    const preferredRow = plansPage.dataRows.filter({ hasText: preferredPattern }).first();
+    if (await preferredRow.isVisible({ timeout: 1500 }).catch(() => false)) {
+      targetRow = preferredRow;
+    }
+  }
+  if (!targetRow) {
+    const autoRow = plansPage.dataRows.filter({ hasText: /Facility Plan|Fac /i }).first();
+    if (await autoRow.isVisible({ timeout: 1500 }).catch(() => false)) {
+      targetRow = autoRow;
+    }
+  }
+  if (!targetRow) {
+    targetRow = plansPage.dataRows.first();
+  }
+
+  const cells = targetRow.locator('[role="gridcell"]');
+  const existingName = ((await cells.nth(0).innerText().catch(() => '')) || '').trim();
+  const existingType = ((await cells.nth(2).innerText().catch(() => '')) || '').trim();
+
+  if (!existingName) {
+    throw new Error('Could not read Name from existing facility plan row.');
+  }
+
+  await plansPage.searchFacilityPlan(existingName);
+  await expect(plansPage.getRow(existingName)).toBeVisible({ timeout: 15000 });
+
+  return {
+    name: existingName,
+    type: existingType || 'Custom',
+  };
+}
+
+test.describe('Facility Plan Edit & Delete (Existing Plan Across Branches & Roles)', () => {
   for (const branch of BRANCHES) {
     test.describe(`${branch.name}`, () => {
       for (const branchRole of BRANCH_ROLES) {
@@ -71,14 +117,13 @@ test.describe('Facility Plan Edit & Delete (Across Branches & Roles)', () => {
 
           if (perm.canEditFacilityPlan && perm.canDeleteFacilityPlan) {
             test(
-              `Edit and delete facility plan in ${branch.name} as ${branchRole.label}`,
+              `Edit and delete existing facility plan in ${branch.name} as ${branchRole.label}`,
               { tag: [...perm.tags, '@facility-plans', '@facility-plan-edit-delete', `@branch-${branch.id}`] },
               async ({ page, context, baseURL }) => {
                 test.setTimeout(180000);
 
                 // Validate matrix alignment between permissions-matrix and rbac-matrix
                 expect(perm.canAccessFacilityPlans).toBe(true);
-                expect(perm.canAddFacilityPlan).toBe(true);
                 expect(perm.canEditFacilityPlan).toBe(true);
                 expect(perm.canDeleteFacilityPlan).toBe(true);
                 expect(perm.editFacilityPlanButtonHidden).toBe(false);
@@ -93,7 +138,8 @@ test.describe('Facility Plan Edit & Delete (Across Branches & Roles)', () => {
                 const plansPage = new PlansPage(page);
                 const branchPage = new BranchPage(page);
 
-                const { initName, updatedName } = generateFacilityPlanNames(branch.id, branchRole.label);
+                const updatedName = generateUpdatedFacilityPlanName(branch.id, branchRole.label);
+                let targetPlan;
 
                 await test.step(`1. Go to Facility Plans (/facility-plans) as ${branchRole.label} and verify ${branch.name}`, async () => {
                   await plansPage.gotoFacilityPlans();
@@ -105,32 +151,14 @@ test.describe('Facility Plan Edit & Delete (Across Branches & Roles)', () => {
                   await expect(page).toHaveURL(/.*\/facility-plans/);
                   await plansPage.dismissBannerIfPresent(2500);
                   await expect(plansPage.dataGrid.first()).toBeVisible({ timeout: 15000 });
-                  await expect(plansPage.addFacilityPlanButton.first()).toBeVisible({ timeout: 10000 });
                 });
 
-                await test.step(`2. Create target facility plan "${initName}" for Edit & Delete flow`, async () => {
-                  await plansPage.createFacilityPlan({
-                    name: initName,
-                    facilityType: 'Custom',
-                    totalUnits: 6,
-                    validityDays: 30,
-                    price: 1200,
-                    depositAmount: 100,
-                    membershipRequirement: /^Required$/i,
-                    accessPolicy: /^No gym access$/i,
-                  });
-
-                  await plansPage.clearFacilityPlanSearch();
-                  await plansPage.searchFacilityPlan(initName);
-                  const createdRow = plansPage.getRow(initName);
-                  await expect(createdRow).toBeVisible({ timeout: 15000 });
-                  await expect(createdRow).toContainText(/1,?200/);
-                  await expect(createdRow).toContainText(/Custom/i);
-                  await expect(createdRow).toContainText(/\b30\b/);
+                await test.step('2. Locate and search an existing facility plan in DataGrid', async () => {
+                  targetPlan = await selectExistingFacilityPlan(plansPage, /Facility Plan .* Admin/i);
                 });
 
-                await test.step(`3. Edit same facility plan to "${updatedName}" and verify updated row`, async () => {
-                  await plansPage.editFacilityPlan(initName, {
+                await test.step(`3. Edit existing facility plan "${targetPlan.name}" to "${updatedName}" and verify updated row`, async () => {
+                  await plansPage.editFacilityPlan(targetPlan.name, {
                     name: updatedName,
                     price: 2450,
                     depositAmount: 200,
@@ -142,10 +170,10 @@ test.describe('Facility Plan Edit & Delete (Across Branches & Roles)', () => {
                   await plansPage.searchFacilityPlan(updatedName);
                   const editedRow = plansPage.getRow(updatedName);
                   await expect(editedRow).toBeVisible({ timeout: 15000 });
-                  await expect(editedRow).toContainText(/2,?450/);
-                  await expect(editedRow).toContainText(/Custom/i);
-                  await expect(editedRow).toContainText(/\b60\b/);
-                  await expect(editedRow).toContainText(/Active/i);
+                  await expect(editedRow.getByRole('gridcell', { name: /2,?450/ })).toBeVisible();
+                  await expect(editedRow.getByRole('gridcell', { name: targetPlan.type, exact: true })).toBeVisible();
+                  await expect(editedRow.getByRole('gridcell', { name: '60', exact: true })).toBeVisible();
+                  await expect(editedRow.getByRole('gridcell', { name: 'Active', exact: true })).toBeVisible();
                   await expect(plansPage.getEditButtonForRow(updatedName).first()).toBeVisible({ timeout: 5000 });
                   await expect(plansPage.getDeleteButtonForRow(updatedName).first()).toBeVisible({ timeout: 5000 });
                 });
@@ -161,14 +189,13 @@ test.describe('Facility Plan Edit & Delete (Across Branches & Roles)', () => {
             );
           } else if (perm.canEditFacilityPlan && !perm.canDeleteFacilityPlan) {
             test(
-              `Edit facility plan and verify Delete RBAC restriction in ${branch.name} as ${branchRole.label}`,
+              `Edit existing facility plan and verify Delete RBAC restriction in ${branch.name} as ${branchRole.label}`,
               { tag: [...perm.tags, '@rbac-restriction', '@facility-plans', '@facility-plan-edit-delete', `@branch-${branch.id}`] },
               async ({ page, context, baseURL }) => {
                 test.setTimeout(150000);
 
                 // Validate matrix alignment between permissions-matrix and rbac-matrix
                 expect(perm.canAccessFacilityPlans).toBe(true);
-                expect(perm.canAddFacilityPlan).toBe(true);
                 expect(perm.canEditFacilityPlan).toBe(true);
                 expect(perm.canDeleteFacilityPlan).toBe(false);
                 expect(perm.editFacilityPlanButtonHidden).toBe(false);
@@ -182,7 +209,8 @@ test.describe('Facility Plan Edit & Delete (Across Branches & Roles)', () => {
                 const plansPage = new PlansPage(page);
                 const branchPage = new BranchPage(page);
 
-                const { initName, updatedName } = generateFacilityPlanNames(branch.id, branchRole.label);
+                const updatedName = generateUpdatedFacilityPlanName(branch.id, branchRole.label);
+                let targetPlan;
 
                 await test.step(`1. Go to Facility Plans (/facility-plans) as ${branchRole.label} and verify ${branch.name}`, async () => {
                   await plansPage.gotoFacilityPlans();
@@ -194,28 +222,14 @@ test.describe('Facility Plan Edit & Delete (Across Branches & Roles)', () => {
                   await expect(page).toHaveURL(/.*\/facility-plans/);
                   await plansPage.dismissBannerIfPresent(2500);
                   await expect(plansPage.dataGrid.first()).toBeVisible({ timeout: 15000 });
-                  await expect(plansPage.addFacilityPlanButton.first()).toBeVisible({ timeout: 10000 });
                 });
 
-                await test.step(`2. Create target facility plan "${initName}" for Edit check`, async () => {
-                  await plansPage.createFacilityPlan({
-                    name: initName,
-                    facilityType: 'Custom',
-                    totalUnits: 6,
-                    validityDays: 30,
-                    price: 1100,
-                    depositAmount: 100,
-                    membershipRequirement: /^Required$/i,
-                    accessPolicy: /^No gym access$/i,
-                  });
-
-                  await plansPage.clearFacilityPlanSearch();
-                  await plansPage.searchFacilityPlan(initName);
-                  await expect(plansPage.getRow(initName)).toBeVisible({ timeout: 15000 });
+                await test.step('2. Locate and search an existing facility plan in DataGrid', async () => {
+                  targetPlan = await selectExistingFacilityPlan(plansPage, /Facility Plan .* Manager/i);
                 });
 
-                await test.step(`3. Edit same facility plan to "${updatedName}" and verify updated row`, async () => {
-                  await plansPage.editFacilityPlan(initName, {
+                await test.step(`3. Edit existing facility plan "${targetPlan.name}" to "${updatedName}" and verify updated row`, async () => {
+                  await plansPage.editFacilityPlan(targetPlan.name, {
                     name: updatedName,
                     price: 2250,
                     validityDays: 45,
@@ -226,10 +240,10 @@ test.describe('Facility Plan Edit & Delete (Across Branches & Roles)', () => {
                   await plansPage.searchFacilityPlan(updatedName);
                   const editedRow = plansPage.getRow(updatedName);
                   await expect(editedRow).toBeVisible({ timeout: 15000 });
-                  await expect(editedRow).toContainText(/2,?250/);
-                  await expect(editedRow).toContainText(/Custom/i);
-                  await expect(editedRow).toContainText(/\b45\b/);
-                  await expect(editedRow).toContainText(/Active/i);
+                  await expect(editedRow.getByRole('gridcell', { name: /2,?250/ })).toBeVisible();
+                  await expect(editedRow.getByRole('gridcell', { name: targetPlan.type, exact: true })).toBeVisible();
+                  await expect(editedRow.getByRole('gridcell', { name: '45', exact: true })).toBeVisible();
+                  await expect(editedRow.getByRole('gridcell', { name: 'Active', exact: true })).toBeVisible();
                 });
 
                 await test.step(`4. Verify Delete action is hidden for ${branchRole.label} in ${branch.name}`, async () => {

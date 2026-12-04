@@ -125,12 +125,12 @@ test.describe('Facility Plan Creation (Add Facility Plan across Branches & Roles
 
                   const createdRow = plansPage.getRow(facilityPlanName);
                   await expect(createdRow).toBeVisible({ timeout: 15000 });
-                  await expect(createdRow).toContainText(/1,?750/);
-                  await expect(createdRow).toContainText(new RegExp(facilityType, 'i'));
-                  await expect(createdRow).toContainText(new RegExp(`\\b${validityDays}\\b`));
-                  await expect(createdRow).toContainText(/Required/i);
-                  await expect(createdRow).toContainText(/No gym access/i);
-                  await expect(createdRow).toContainText(/Active/i);
+                  await expect(createdRow.getByRole('gridcell', { name: /1,?750/ })).toBeVisible();
+                  await expect(createdRow.getByRole('gridcell', { name: new RegExp(`^${facilityType}$`, 'i') })).toBeVisible();
+                  await expect(createdRow.getByRole('gridcell', { name: String(validityDays), exact: true })).toBeVisible();
+                  await expect(createdRow.getByRole('gridcell', { name: 'Required', exact: true })).toBeVisible();
+                  await expect(createdRow.getByRole('gridcell', { name: 'No gym access', exact: true })).toBeVisible();
+                  await expect(createdRow.getByRole('gridcell', { name: 'Active', exact: true })).toBeVisible();
                 });
               }
             );
