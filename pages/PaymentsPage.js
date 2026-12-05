@@ -24,6 +24,8 @@ class PaymentsPage extends BasePage {
       .or(page.getByRole('radio', { name: /payments cash, upi and card payments/i }));
     this.couponsViewButton = page.getByTestId('sales-view-coupons')
       .or(page.getByRole('radio', { name: /coupons discount codes for checkout/i }));
+    this.refundsViewButton = page.getByTestId('sales-view-refunds')
+      .or(page.getByRole('radio', { name: /refunds give money back/i }));
 
     // ==========================================
     // 2. Search & Search Scope Controls
@@ -111,6 +113,25 @@ class PaymentsPage extends BasePage {
       .or(this.invoiceDialog.locator('button[aria-label="close"]'));
 
     // ==========================================
+    // 8b. Order Summary Drawer & Correct Sale / Refund Modal
+    // ==========================================
+    this.orderSummaryDialog = page.locator('[role="dialog"], .MuiDrawer-paper')
+      .filter({ hasText: /order summary/i }).first();
+    this.orderSummaryCloseButton = this.orderSummaryDialog.locator('button[aria-label="Close order"]')
+      .or(this.orderSummaryDialog.getByRole('button', { name: /close/i })).first();
+    this.orderSummaryMoreActionsButton = this.orderSummaryDialog.locator('button[aria-label="More actions"]')
+      .or(this.orderSummaryDialog.getByRole('button', { name: /more actions/i })).first();
+    this.orderSummaryActionMenu = page.locator('[role="menu"], .MuiMenu-list');
+    this.menuItemEditNotes = this.orderSummaryActionMenu.getByRole('menuitem', { name: /edit notes/i });
+    this.menuItemCorrectSale = this.orderSummaryActionMenu.getByRole('menuitem', { name: /correct sale/i });
+
+    this.correctSaleDialog = page.getByRole('dialog')
+      .filter({ hasText: /correct sale/i }).last();
+    this.correctSaleNotesInput = this.correctSaleDialog.locator('textarea').first();
+    this.correctSaleConfirmButton = this.correctSaleDialog.getByRole('button', { name: /confirm correction/i }).first();
+    this.correctSaleCloseButton = this.correctSaleDialog.getByRole('button', { name: /^close$/i }).first();
+
+    // ==========================================
     // 9. Pagination Controls
     // ==========================================
     this.prevPageButton = page.getByRole('button', { name: /go to previous page/i })
@@ -126,11 +147,16 @@ class PaymentsPage extends BasePage {
 
   /**
    * Get table row locator filtered by customer name, phone, order id, or invoice id
-   * @param {string} identifier
+   * @param {string | RegExp | import('@playwright/test').Locator} identifier
    */
   getRow(identifier) {
-    return this.dataGrid.locator('.MuiDataGrid-row')
-      .filter({ hasText: new RegExp(identifier, 'i') }).first();
+    if (typeof identifier === 'object' && identifier !== null && !(identifier instanceof RegExp) && identifier.first) {
+      return identifier;
+    }
+    const pattern = identifier instanceof RegExp
+      ? identifier
+      : new RegExp(String(identifier).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    return this.dataGrid.locator('.MuiDataGrid-row').filter({ hasText: pattern }).first();
   }
 
   /**
@@ -152,11 +178,11 @@ class PaymentsPage extends BasePage {
   }
 
   /**
-   * Get the Order link button for a specific row (e.g. Order #00074)
-   * @param {string} identifier
+   * Get the Order link button for a specific row (e.g. Order #00138 / aria-label="ORD...")
+   * @param {string | RegExp | import('@playwright/test').Locator} identifier
    */
   getOrderLinkForRow(identifier) {
-    return this.getRow(identifier).locator('button[aria-label^="ORD"]');
+    return this.getRow(identifier).locator('button[aria-label^="ORD"], button:has-text("#")');
   }
 
   /**
@@ -193,7 +219,17 @@ class PaymentsPage extends BasePage {
    */
   async goto() {
     await this.navigate(this.url);
+    await this.dismissBannerIfPresent();
     await this.searchInput.waitFor({ state: 'visible', timeout: 20000 });
+  }
+
+  /**
+   * Clear Payments search input
+   */
+  async clearSearch() {
+    await this.searchInput.waitFor({ state: 'visible', timeout: 10000 });
+    await this.searchInput.clear();
+    await this.page.waitForTimeout(600);
   }
 
   /**
@@ -306,7 +342,7 @@ class PaymentsPage extends BasePage {
 
   /**
    * Switch between Payments workspace views
-   * @param {'payments' | 'coupons'} view
+   * @param {'payments' | 'coupons' | 'refunds'} view
    */
   async switchWorkspaceView(view) {
     switch (view.toLowerCase()) {
@@ -316,10 +352,76 @@ class PaymentsPage extends BasePage {
       case 'coupons':
         await this.couponsViewButton.click();
         break;
+      case 'refunds':
+        await this.refundsViewButton.click();
+        break;
       default:
         throw new Error(`Unknown workspace view: "${view}"`);
     }
     await this.page.waitForTimeout(1000);
+  }
+
+  /**
+   * Click the Order number link starting with # (e.g. Order #00138) on a row to open Order Summary.
+   * @param {string | RegExp | import('@playwright/test').Locator} identifier
+   */
+  async openOrderSummary(identifier) {
+    const orderLink = this.getOrderLinkForRow(identifier).first();
+    await orderLink.waitFor({ state: 'visible', timeout: 10000 });
+    await orderLink.click();
+    await expect(this.orderSummaryDialog).toBeVisible({ timeout: 10000 });
+    return this.orderSummaryDialog;
+  }
+
+  /**
+   * Open the three-dot More actions menu inside the open Order Summary dialog.
+   */
+  async openOrderSummaryMoreActions() {
+    await expect(this.orderSummaryDialog).toBeVisible({ timeout: 10000 });
+    await expect(this.orderSummaryMoreActionsButton).toBeVisible({ timeout: 8000 });
+    await this.orderSummaryMoreActionsButton.click();
+    await expect(this.orderSummaryActionMenu.first()).toBeVisible({ timeout: 5000 });
+  }
+
+  /**
+   * From Order Summary's three-dot menu, select "Correct sale" to open the Correct Sale modal.
+   */
+  async openCorrectSaleFromOrderSummary() {
+    await this.openOrderSummaryMoreActions();
+    await expect(this.menuItemCorrectSale.first()).toBeVisible({ timeout: 5000 });
+    await this.menuItemCorrectSale.first().click();
+    await expect(this.correctSaleDialog).toBeVisible({ timeout: 10000 });
+    return this.correctSaleDialog;
+  }
+
+  /**
+   * Confirms the refund/correction inside the open Correct Sale dialog and waits for Order refunded state.
+   * @param {{ notes?: string }} [options]
+   */
+  async confirmSaleCorrection({ notes } = {}) {
+    await expect(this.correctSaleDialog).toBeVisible({ timeout: 10000 });
+    if (notes && (await this.correctSaleNotesInput.isVisible({ timeout: 1000 }).catch(() => false))) {
+      await this.correctSaleNotesInput.fill(notes);
+    }
+    await expect(this.correctSaleConfirmButton).toBeEnabled({ timeout: 8000 });
+    await this.correctSaleConfirmButton.click();
+    await expect(this.correctSaleDialog).toBeHidden({ timeout: 20000 });
+    await this.waitForAppReady();
+    await expect(this.orderSummaryDialog).toContainText(/order refunded/i, { timeout: 15000 });
+  }
+
+  /**
+   * Closes the open Order Summary dialog cleanly.
+   */
+  async closeOrderSummary() {
+    if (await this.orderSummaryDialog.isVisible({ timeout: 1500 }).catch(() => false)) {
+      if (await this.orderSummaryCloseButton.isVisible({ timeout: 1500 }).catch(() => false)) {
+        await this.orderSummaryCloseButton.click();
+      } else {
+        await this.page.keyboard.press('Escape');
+      }
+      await expect(this.orderSummaryDialog).toBeHidden({ timeout: 8000 }).catch(() => {});
+    }
   }
 }
 

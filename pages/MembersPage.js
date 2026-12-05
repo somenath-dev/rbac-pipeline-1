@@ -227,6 +227,16 @@ class MembersPage extends BasePage {
   }
 
   /**
+   * Clears the members search input cleanly.
+   */
+  async clearSearch() {
+    await this.searchInput.waitFor({ state: 'visible', timeout: 10000 });
+    await this.searchInput.clear();
+    await this.page.keyboard.press('Enter');
+    await this.waitForAppReady();
+  }
+
+  /**
    * Switch between status filter tabs (All, Active, Inactive, Expired).
    * @param {'all' | 'active' | 'inactive' | 'expired'} status
    */
@@ -518,6 +528,36 @@ class MembersPage extends BasePage {
       .filter({
         hasNot: this.page.locator('[aria-label*="sell" i], svg[data-icon="shopping-cart"], [data-testid*="sell" i]')
       });
+  }
+
+  /**
+   * Retrieve the Sell (shopping cart POS) button for a specific row or within the member table.
+   * @param {string | RegExp | number | import('@playwright/test').Locator} [identifier]
+   */
+  getSellButtonForRow(identifier) {
+    if (identifier !== undefined) {
+      const row = typeof identifier === 'number'
+        ? this.getRowByIndex(identifier)
+        : (typeof identifier === 'object' && identifier.first ? identifier : this.getRowByText(identifier));
+      return row.locator('button[aria-label="Sell"]')
+        .or(row.getByRole('button', { name: /^sell$/i }));
+    }
+    return this.rowSellButton;
+  }
+
+  /**
+   * Clicks the Sell icon on a target member row to open the New Sale POS dialog.
+   * @param {string | RegExp | number | import('@playwright/test').Locator} identifier
+   */
+  async openSellDialogForRow(identifier) {
+    await this.scrollTableRight();
+    const sellBtn = this.getSellButtonForRow(identifier).first();
+    await expect(sellBtn).toBeVisible({ timeout: 10000 });
+    await sellBtn.scrollIntoViewIfNeeded().catch(() => {});
+    await sellBtn.click({ timeout: 5000 });
+    const saleDialog = this.page.getByRole('dialog').filter({ hasText: /new sale|order summary/i }).first();
+    await expect(saleDialog).toBeVisible({ timeout: 10000 });
+    return saleDialog;
   }
 
   /**

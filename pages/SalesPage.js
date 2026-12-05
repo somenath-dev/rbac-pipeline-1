@@ -181,6 +181,41 @@ class SalesPage extends BasePage {
 
     // General search input (auto-detects whichever is visible)
     this.searchInput = this.membershipSearchInput;
+
+    // ==========================================
+    // 6. Member POS ("New Sale - <Member>") Modal Controls
+    // ==========================================
+    this.newSaleDialog = page.getByRole('dialog')
+      .filter({ hasText: /new sale|order summary/i }).first();
+    this.posPackagesTab = this.newSaleDialog.getByRole('tab', { name: /^packages$/i })
+      .or(this.newSaleDialog.getByRole('button', { name: /^packages$/i }));
+    this.posMembershipsTab = this.newSaleDialog.getByRole('tab', { name: /^memberships$/i })
+      .or(this.newSaleDialog.getByRole('button', { name: /^memberships$/i }));
+    this.posServicesTab = this.newSaleDialog.getByRole('tab', { name: /^services$/i })
+      .or(this.newSaleDialog.getByRole('button', { name: /^services$/i }));
+    this.posFacilitiesTab = this.newSaleDialog.getByRole('tab', { name: /^facilities$/i })
+      .or(this.newSaleDialog.getByRole('button', { name: /^facilities$/i }));
+    this.posProductsTab = this.newSaleDialog.getByRole('tab', { name: /^products$/i })
+      .or(this.newSaleDialog.getByRole('button', { name: /^products$/i }));
+    this.posChargesTab = this.newSaleDialog.getByRole('tab', { name: /^charges$/i })
+      .or(this.newSaleDialog.getByRole('button', { name: /^charges$/i }));
+
+    this.posPlanCards = this.newSaleDialog.locator('button')
+      .filter({ hasText: /days/i })
+      .filter({ hasText: /₹/ });
+    this.posStartDateAutoRadio = this.newSaleDialog.locator('input[type="radio"][value="auto"]');
+    this.posStartDateCustomRadio = this.newSaleDialog.locator('input[type="radio"][value="custom"]');
+    this.posAddSubscriptionToCartButton = this.newSaleDialog.getByRole('button', { name: /add subscription to cart/i });
+
+    this.posPaymentFullButton = this.newSaleDialog.getByRole('button', { name: /^full paid$/i });
+    this.posPaymentPartialButton = this.newSaleDialog.getByRole('button', { name: /^partial$/i });
+    this.posPaymentUnpaidButton = this.newSaleDialog.getByRole('button', { name: /^unpaid$/i });
+    this.posNotesInput = this.newSaleDialog.locator('textarea').first();
+    this.posCompleteSaleButton = this.newSaleDialog.getByRole('button', { name: /complete sale/i });
+
+    this.saleCompletedDialog = page.getByRole('dialog')
+      .filter({ hasText: /sale completed|order completed|invoice no/i }).first();
+    this.saleCompletedDoneButton = this.saleCompletedDialog.getByRole('button', { name: /^done$/i });
   }
 
   // ==========================================
@@ -445,6 +480,120 @@ class SalesPage extends BasePage {
       default: throw new Error(`Unknown card view: "${view}"`);
     }
     await this.page.waitForTimeout(1000);
+  }
+
+  // ==========================================
+  // Member POS Checkout Methods ("New Sale - <Member>")
+  // ==========================================
+
+  /**
+   * Returns a payment method toggle button inside the New Sale POS dialog.
+   * @param {'UPI' | 'Cash' | 'Card' | 'Bank Transfer'} method
+   */
+  getPosPaymentMethodButton(method) {
+    return this.newSaleDialog.getByRole('button', { name: new RegExp(`^${method}$`, 'i') });
+  }
+
+  /**
+   * Selects the Memberships tab inside an open New Sale POS dialog, adds a membership plan
+   * to the cart, sets payment details, completes the sale, and optionally closes the receipt modal.
+   *
+   * @param {{
+   *   planName?: string,
+   *   startDateMode?: 'auto' | 'custom',
+   *   paymentStatus?: 'Full paid' | 'Partial' | 'Unpaid',
+   *   paymentMethod?: 'UPI' | 'Cash' | 'Card' | 'Bank Transfer',
+   *   notes?: string,
+   *   finishAfterReceipt?: boolean,
+   * }} [options]
+   */
+  async sellMembershipInPos({
+    planName,
+    startDateMode = 'auto',
+    paymentStatus = 'Full paid',
+    paymentMethod = 'Cash',
+    notes,
+    finishAfterReceipt = true,
+  } = {}) {
+    await expect(this.newSaleDialog).toBeVisible({ timeout: 10000 });
+
+    const membershipsTab = this.posMembershipsTab.first();
+    await expect(membershipsTab).toBeVisible({ timeout: 8000 });
+    await membershipsTab.click();
+
+    await expect(this.posPlanCards.first()).toBeVisible({ timeout: 10000 });
+    const planCard = planName
+      ? this.posPlanCards.filter({ hasText: new RegExp(String(planName).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') }).first()
+      : this.posPlanCards.first();
+    await expect(planCard).toBeVisible({ timeout: 10000 });
+
+    const selectedCardText = ((await planCard.innerText().catch(() => '')) || '').trim().replace(/\s+/g, ' ');
+    const resolvedPlanName = selectedCardText
+      .replace(/^\d+\s*days\s*/i, '')
+      .replace(/\s*₹[\d,.]+.*$/s, '')
+      .trim() || selectedCardText;
+
+    await planCard.click();
+
+    if (startDateMode === 'auto' && (await this.posStartDateAutoRadio.isVisible({ timeout: 1500 }).catch(() => false))) {
+      if (!(await this.posStartDateAutoRadio.isChecked().catch(() => false))) {
+        await this.posStartDateAutoRadio.check().catch(() => {});
+      }
+    }
+
+    const addCartBtn = this.posAddSubscriptionToCartButton.first();
+    await expect(addCartBtn).toBeVisible({ timeout: 8000 });
+    await addCartBtn.click();
+
+    await expect(this.newSaleDialog).toContainText(/order summary/i, { timeout: 8000 });
+    await expect(this.newSaleDialog).toContainText(/1\s*item/i, { timeout: 8000 });
+    if (resolvedPlanName) {
+      await expect(this.newSaleDialog).toContainText(resolvedPlanName, { timeout: 8000 });
+    }
+
+    if (paymentStatus && /unpaid/i.test(paymentStatus)) {
+      if (await this.posPaymentUnpaidButton.first().isVisible({ timeout: 2000 }).catch(() => false)) {
+        await this.posPaymentUnpaidButton.first().click();
+      }
+    } else if (paymentStatus && /partial/i.test(paymentStatus)) {
+      if (await this.posPaymentPartialButton.first().isVisible({ timeout: 2000 }).catch(() => false)) {
+        await this.posPaymentPartialButton.first().click();
+      }
+    } else if (await this.posPaymentFullButton.first().isVisible({ timeout: 2000 }).catch(() => false)) {
+      await this.posPaymentFullButton.first().click();
+    }
+
+    if (paymentMethod && !/unpaid/i.test(paymentStatus)) {
+      const methodBtn = this.getPosPaymentMethodButton(paymentMethod).first();
+      if (await methodBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
+        await methodBtn.click();
+      }
+    }
+
+    if (notes && (await this.posNotesInput.isVisible({ timeout: 1000 }).catch(() => false))) {
+      await this.posNotesInput.fill(notes);
+    }
+
+    const completeBtn = this.posCompleteSaleButton.first();
+    await expect(completeBtn).toBeEnabled({ timeout: 8000 });
+    await completeBtn.click();
+
+    await expect(this.saleCompletedDialog).toBeVisible({ timeout: 25000 });
+    const receiptText = ((await this.saleCompletedDialog.innerText().catch(() => '')) || '').trim().replace(/\s+/g, ' ');
+
+    if (finishAfterReceipt) {
+      const doneBtn = this.saleCompletedDoneButton.first();
+      await expect(doneBtn).toBeVisible({ timeout: 5000 });
+      await doneBtn.click();
+      await expect(this.saleCompletedDialog).toBeHidden({ timeout: 10000 });
+      await this.waitForAppReady();
+    }
+
+    return {
+      selectedCardText,
+      planName: resolvedPlanName,
+      receiptText,
+    };
   }
 }
 
