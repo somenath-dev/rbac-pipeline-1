@@ -203,9 +203,19 @@ class SalesPage extends BasePage {
     this.posPlanCards = this.newSaleDialog.locator('button')
       .filter({ hasText: /days/i })
       .filter({ hasText: /₹/ });
+    this.posServiceCards = this.newSaleDialog.locator('button:not([role="tab"])')
+      .filter({ hasText: /sessions|days|validity/i })
+      .filter({ hasText: /₹/ })
+      .filter({ hasNotText: /15,00,00,00/ });
+    this.posServiceStaffDropdown = this.newSaleDialog.locator('.MuiFormControl-root')
+      .filter({ hasText: /staff/i })
+      .locator('[role="combobox"]').first();
+    this.posServiceStaffOptions = page.locator('[role="option"]:not([aria-disabled="true"]):not(.Mui-disabled)')
+      .filter({ hasNotText: /^none$|^unassigned$|^select/i });
     this.posStartDateAutoRadio = this.newSaleDialog.locator('input[type="radio"][value="auto"]');
     this.posStartDateCustomRadio = this.newSaleDialog.locator('input[type="radio"][value="custom"]');
     this.posAddSubscriptionToCartButton = this.newSaleDialog.getByRole('button', { name: /add subscription to cart/i });
+    this.posAddServiceToCartButton = this.newSaleDialog.getByRole('button', { name: /add service to cart/i });
 
     this.posPaymentFullButton = this.newSaleDialog.getByRole('button', { name: /^full paid$/i });
     this.posPaymentPartialButton = this.newSaleDialog.getByRole('button', { name: /^partial$/i });
@@ -545,10 +555,42 @@ class SalesPage extends BasePage {
     await expect(addCartBtn).toBeVisible({ timeout: 8000 });
     await addCartBtn.click();
 
+    const receiptText = await this._completePosCheckout({
+      expectedPlanName: resolvedPlanName,
+      paymentStatus,
+      paymentMethod,
+      notes,
+      finishAfterReceipt,
+    });
+
+    return {
+      selectedCardText,
+      planName: resolvedPlanName,
+      receiptText,
+    };
+  }
+
+  /**
+   * Completes the shared POS Order Summary -> Payment -> Receipt checkout inside New Sale.
+   * @param {{
+   *   expectedPlanName?: string,
+   *   paymentStatus?: 'Full paid' | 'Partial' | 'Unpaid',
+   *   paymentMethod?: 'UPI' | 'Cash' | 'Card' | 'Bank Transfer',
+   *   notes?: string,
+   *   finishAfterReceipt?: boolean,
+   * }} options
+   */
+  async _completePosCheckout({
+    expectedPlanName,
+    paymentStatus = 'Full paid',
+    paymentMethod = 'Cash',
+    notes,
+    finishAfterReceipt = true,
+  } = {}) {
     await expect(this.newSaleDialog).toContainText(/order summary/i, { timeout: 8000 });
     await expect(this.newSaleDialog).toContainText(/1\s*item/i, { timeout: 8000 });
-    if (resolvedPlanName) {
-      await expect(this.newSaleDialog).toContainText(resolvedPlanName, { timeout: 8000 });
+    if (expectedPlanName) {
+      await expect(this.newSaleDialog).toContainText(expectedPlanName, { timeout: 8000 });
     }
 
     if (paymentStatus && /unpaid/i.test(paymentStatus)) {
@@ -589,9 +631,107 @@ class SalesPage extends BasePage {
       await this.waitForAppReady();
     }
 
+    return receiptText;
+  }
+
+  /**
+   * Selects the Services tab inside an open New Sale POS dialog, picks a service plan,
+   * assigns an enabled staff member if the Staff selector is shown, adds it to cart,
+   * and completes the payment & receipt flow.
+   *
+   * @param {{
+   *   planName?: string,
+   *   planIndex?: number,
+   *   staffName?: string,
+   *   startDateMode?: 'auto' | 'custom',
+   *   paymentStatus?: 'Full paid' | 'Partial' | 'Unpaid',
+   *   paymentMethod?: 'UPI' | 'Cash' | 'Card' | 'Bank Transfer',
+   *   notes?: string,
+   *   finishAfterReceipt?: boolean,
+   * }} [options]
+   */
+  async sellServiceInPos({
+    planName,
+    planIndex = 0,
+    staffName,
+    startDateMode = 'auto',
+    paymentStatus = 'Full paid',
+    paymentMethod = 'Cash',
+    notes,
+    finishAfterReceipt = true,
+  } = {}) {
+    await expect(this.newSaleDialog).toBeVisible({ timeout: 10000 });
+
+    const servicesTab = this.posServicesTab.first();
+    await expect(servicesTab).toBeVisible({ timeout: 8000 });
+    await servicesTab.click();
+
+    await expect(this.posServiceCards.first()).toBeVisible({ timeout: 10000 });
+    let serviceCard;
+    if (planName) {
+      serviceCard = this.posServiceCards
+        .filter({ hasText: new RegExp(String(planName).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') })
+        .first();
+    } else {
+      const count = await this.posServiceCards.count();
+      const safeIdx = count > 0 ? planIndex % count : 0;
+      serviceCard = this.posServiceCards.nth(safeIdx);
+    }
+    await expect(serviceCard).toBeVisible({ timeout: 10000 });
+
+    const rawCardText = (await serviceCard.innerText().catch(() => '')) || '';
+    const rawLines = rawCardText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    const subtitleIdx = rawLines.findIndex((line) => line.includes('·'));
+    const priceIdx = rawLines.findIndex((line) => line.startsWith('₹'));
+    let resolvedPlanName = '';
+    if (subtitleIdx > 0) {
+      resolvedPlanName = rawLines[subtitleIdx - 1];
+    } else if (priceIdx > 1) {
+      resolvedPlanName = rawLines[priceIdx - 1];
+    } else if (rawLines.length > 0) {
+      resolvedPlanName = rawLines[rawLines.length - 1];
+    }
+    const selectedCardText = rawCardText.trim().replace(/\s+/g, ' ');
+
+    await serviceCard.click();
+
+    let assignedStaffName = '';
+    if (await this.posServiceStaffDropdown.isVisible({ timeout: 2500 }).catch(() => false)) {
+      await this.posServiceStaffDropdown.click();
+      const targetStaffOption = staffName
+        ? this.posServiceStaffOptions.filter({ hasText: new RegExp(String(staffName).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') }).first()
+        : this.posServiceStaffOptions.first();
+      if (await targetStaffOption.isVisible({ timeout: 3000 }).catch(() => false)) {
+        assignedStaffName = ((await targetStaffOption.innerText().catch(() => '')) || '').trim();
+        await targetStaffOption.click();
+      } else {
+        await this.page.keyboard.press('Escape').catch(() => {});
+      }
+    }
+
+    if (startDateMode === 'auto' && (await this.posStartDateAutoRadio.isVisible({ timeout: 1500 }).catch(() => false))) {
+      if (!(await this.posStartDateAutoRadio.isChecked().catch(() => false))) {
+        await this.posStartDateAutoRadio.check().catch(() => {});
+      }
+    }
+
+    const addServiceBtn = this.posAddServiceToCartButton.first();
+    await expect(addServiceBtn).toBeVisible({ timeout: 8000 });
+    await expect(addServiceBtn).toBeEnabled({ timeout: 8000 });
+    await addServiceBtn.click();
+
+    const receiptText = await this._completePosCheckout({
+      expectedPlanName: resolvedPlanName,
+      paymentStatus,
+      paymentMethod,
+      notes,
+      finishAfterReceipt,
+    });
+
     return {
       selectedCardText,
       planName: resolvedPlanName,
+      assignedStaffName,
       receiptText,
     };
   }

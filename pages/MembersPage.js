@@ -161,6 +161,8 @@ class MembersPage extends BasePage {
     this.memberTabList = this.memberProfileDrawer.locator('[role="radiogroup"]').first();
     this.trainingsTab = this.memberProfileDrawer.locator('[data-testid="member-tab-trainings"]')
       .or(this.memberProfileDrawer.locator('button[role="radio"], button').filter({ hasText: /^trainings$/i }));
+    this.sessionPlansTab = this.memberProfileDrawer.locator('[data-testid="member-tab-session-plans"], [data-testid*="session"]')
+      .or(this.memberProfileDrawer.locator('button[role="radio"], button').filter({ hasText: /^session plans$/i }));
     this.assignStepDialog = page.locator('.MuiDialog-paper:visible, [role="dialog"]:visible')
       .filter({ hasText: /step 2 of 2|assign to/i });
     this.confirmAssignToMemberButton = this.assignStepDialog.locator('button:visible')
@@ -657,6 +659,23 @@ class MembersPage extends BasePage {
     await tab.click({ timeout: 5000 });
     await this.waitForAppReady();
     await expect(this.getTrainingCategoryButton('Workouts')).toBeVisible({ timeout: 10000 });
+  }
+
+  /**
+   * Opens the Session Plans tab inside the member profile drawer to verify purchased services.
+   */
+  async openSessionPlansTab() {
+    const drawer = this.memberProfileDrawer.first();
+    await expect(drawer).toBeVisible({ timeout: 10000 });
+    const tab = this.sessionPlansTab.first();
+    await tab.scrollIntoViewIfNeeded().catch(() => {});
+    if (!(await tab.isVisible({ timeout: 1500 }).catch(() => false))) {
+      await this.scrollDrawerTabListRight();
+    }
+    await expect(tab).toBeVisible({ timeout: 10000 });
+    await expect(tab).toBeEnabled({ timeout: 10000 });
+    await tab.click({ timeout: 5000 });
+    await this.waitForAppReady();
   }
 
   /**
