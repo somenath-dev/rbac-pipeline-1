@@ -3,6 +3,15 @@ const { expect } = require('@playwright/test');
 const { BasePage } = require('./BasePage.js');
 
 /**
+ * Escapes special regular expression characters in a literal string.
+ * @param {string} value
+ * @returns {string}
+ */
+function escapeRegExp(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
  * Page Object Model for ScoreFit Staff Management page (/staff).
  * Built from live DOM accessibility tree and authentic elements.
  * Priority: getByRole > getByTestId > getByLabel > getByPlaceholder.
@@ -92,6 +101,70 @@ class StaffPage extends BasePage {
     // ==========================================
     this.successToast = page.locator('[role="alert"], .MuiAlert-root, .MuiSnackbar-root, .notistack-MuiContent')
       .filter({ hasText: /created|saved|updated|deleted|success|dispatched/i });
+
+    // ==========================================
+    // 6. Staff Leaves Module (/staff/leaves)
+    // ==========================================
+    this.leavesUrl = '/staff/leaves';
+
+    // Workspace Switcher & Sub-Tabs
+    this.staffWorkspaceCard = page.getByTestId('staff-view-staff')
+      .or(page.getByRole('radio', { name: /^staff\b/i }));
+    this.leavesWorkspaceCard = page.getByTestId('staff-view-leaves')
+      .or(page.getByRole('radio', { name: /^leaves\b/i }));
+    this.leavesPageContainer = page.getByTestId('leaves-page');
+
+    this.leavesOverviewTab = page.getByTestId('leaves-view-overview')
+      .or(page.getByRole('radio', { name: /^overview/i }));
+    this.leavesRequestsTab = page.getByTestId('leaves-view-requests')
+      .or(page.getByRole('radio', { name: /^requests/i }));
+    this.leavesCalendarTab = page.getByTestId('leaves-view-calendar')
+      .or(page.getByRole('radio', { name: /^calendar/i }));
+    this.leavesBalancesTab = page.getByTestId('leaves-view-balances')
+      .or(page.getByRole('radio', { name: /^balances/i }));
+    this.leavesTypesTab = page.getByTestId('leaves-view-types')
+      .or(page.getByRole('radio', { name: /^leave types/i }));
+    this.myLeavesTab = page.getByTestId('leaves-view-mine')
+      .or(page.getByRole('radio', { name: /^my leaves/i }));
+
+    // Primary Leave Actions
+    this.addLeaveForStaffButton = page.getByTestId('leave-add-for-staff')
+      .or(page.getByRole('button', { name: /add leave for staff/i }));
+    this.applyLeaveButton = page.getByTestId('leave-apply')
+      .or(page.getByRole('button', { name: /apply for leave/i }));
+
+    // Apply for Leave Dialog
+    this.applyLeaveDialog = page.getByRole('dialog')
+      .filter({ has: page.getByTestId('apply-leave-form') })
+      .or(page.getByRole('dialog').filter({ hasText: /apply for leave/i }))
+      .last();
+    this.applyLeaveForm = this.applyLeaveDialog.getByTestId('apply-leave-form');
+    this.leaveTypeDropdown = this.applyLeaveDialog.locator('[role="combobox"]').first();
+    this.leaveTypeNativeInput = this.applyLeaveDialog.getByTestId('apply-leave-type')
+      .or(this.applyLeaveDialog.locator('input[name="typeId"]'));
+    this.leaveFromDateInput = this.applyLeaveDialog.locator('input[name="startDate"]');
+    this.leaveToDateInput = this.applyLeaveDialog.locator('input[name="endDate"]');
+    this.leaveHalfDaySwitch = this.applyLeaveDialog.getByRole('switch')
+      .or(this.applyLeaveDialog.locator('label').filter({ hasText: /half day/i }).locator('input[type="checkbox"]'));
+    this.leaveReasonInput = this.applyLeaveDialog.locator('textarea[name="reason"]')
+      .or(this.applyLeaveDialog.getByLabel(/reason/i));
+    this.applyLeaveSummary = this.applyLeaveDialog.getByTestId('apply-leave-summary');
+    this.sendLeaveRequestButton = this.applyLeaveDialog.getByTestId('apply-leave-submit')
+      .or(this.applyLeaveDialog.getByRole('button', { name: /send request/i }));
+    this.cancelApplyLeaveButton = this.applyLeaveDialog.getByRole('button', { name: /^cancel$/i });
+
+    // Requests Table, My Leaves Cards & Withdraw Confirmation
+    this.requestsPendingFilter = page.getByRole('button', { name: /^pending/i })
+      .or(page.getByRole('radio', { name: /^pending/i }));
+    this.leaveRequestRows = page.locator('tr[data-testid^="leave-row-"]');
+    this.myLeaveCards = page.locator('[data-testid^="my-leave-"]');
+    this.withdrawConfirmDialog = page.getByRole('dialog')
+      .filter({ hasText: /withdraw request/i }).last();
+    this.confirmWithdrawButton = this.withdrawConfirmDialog.getByRole('button', { name: /^withdraw$/i }).first();
+
+    this.leaveToast = page.locator('[role="alert"], .MuiAlert-root, .MuiSnackbar-root, .notistack-MuiContent')
+      .filter({ hasText: /leave requested|request withdrawn|approved|rejected/i });
+    this.unauthorizedHeading = page.getByRole('heading', { name: /you don[’']t have access to this page/i });
   }
 
   // ==========================================
@@ -321,6 +394,250 @@ class StaffPage extends BasePage {
     await this.saveButton.click();
     await expect(this.staffDialog).toBeHidden({ timeout: 15000 });
     await this.waitForAppReady();
+  }
+
+  // ==========================================
+  // Staff Leaves Helper Methods (/staff/leaves)
+  // ==========================================
+
+  /**
+   * Converts DD/MM/YYYY, DD-MM-YYYY, or YYYY-MM-DD into YYYY-MM-DD for HTML date inputs.
+   * @param {string} dateStr
+   * @returns {string}
+   */
+  normalizeLeaveDateInput(dateStr) {
+    const trimmed = String(dateStr).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      return trimmed;
+    }
+    const dmyMatch = trimmed.match(/^(\d{2})[/-](\d{2})[/-](\d{4})$/);
+    if (dmyMatch) {
+      const [, day, month, year] = dmyMatch;
+      return `${year}-${month}-${day}`;
+    }
+    throw new Error(`Unsupported leave date format "${dateStr}". Expected DD/MM/YYYY or YYYY-MM-DD.`);
+  }
+
+  /**
+   * Formats a date string into UI display text such as "21 Dec 2026".
+   * @param {string} dateStr
+   * @returns {string}
+   */
+  formatLeaveDisplayDate(dateStr) {
+    const iso = this.normalizeLeaveDateInput(dateStr);
+    const [year, monthStr, dayStr] = iso.split('-');
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const monthName = months[parseInt(monthStr, 10) - 1];
+    const dayNum = parseInt(dayStr, 10);
+    return `${dayNum} ${monthName} ${year}`;
+  }
+
+  /**
+   * Navigate directly to the Staff Leaves page (/staff/leaves).
+   */
+  async gotoLeaves() {
+    await this.navigate(this.leavesUrl);
+    await this.dismissBannerIfPresent();
+  }
+
+  /**
+   * Switch between sub-tabs inside /staff/leaves.
+   * @param {'overview' | 'requests' | 'calendar' | 'balances' | 'types' | 'mine'} tabName
+   */
+  async openLeavesTab(tabName) {
+    const tabMap = {
+      overview: this.leavesOverviewTab,
+      requests: this.leavesRequestsTab,
+      calendar: this.leavesCalendarTab,
+      balances: this.leavesBalancesTab,
+      types: this.leavesTypesTab,
+      mine: this.myLeavesTab,
+    };
+    const targetTab = tabMap[tabName.toLowerCase()];
+    if (!targetTab) {
+      throw new Error(`Unknown staff leaves tab "${tabName}".`);
+    }
+    await expect(targetTab.first()).toBeVisible({ timeout: 10000 });
+    await targetTab.first().click();
+    await expect(targetTab.first()).toHaveAttribute('aria-checked', 'true', { timeout: 10000 });
+    await this.waitForAppReady();
+  }
+
+  /**
+   * Click the "Apply for leave" button and wait for the dialog to open.
+   */
+  async openApplyLeaveDialog() {
+    await this.dismissBannerIfPresent(1000);
+    await expect(this.applyLeaveButton.first()).toBeVisible({ timeout: 10000 });
+    await this.applyLeaveButton.first().click();
+    await expect(this.applyLeaveDialog).toBeVisible({ timeout: 8000 });
+  }
+
+  /**
+   * Open the Leave type dropdown and select the requested leave option (e.g. "Casual leave").
+   * @param {string} leaveType
+   */
+  async selectLeaveType(leaveType) {
+    const pattern = new RegExp(escapeRegExp(leaveType), 'i');
+    await expect(this.leaveTypeDropdown).toBeVisible({ timeout: 5000 });
+    await this.leaveTypeDropdown.click();
+
+    const listbox = this.page.locator('[role="listbox"]').last();
+    await expect(listbox).toBeVisible({ timeout: 5000 });
+    const option = listbox.getByRole('option', { name: pattern }).first();
+    await expect(option).toBeVisible({ timeout: 5000 });
+    await option.click();
+    await expect(listbox).toBeHidden({ timeout: 5000 });
+    await expect(this.leaveTypeDropdown).toContainText(pattern, { timeout: 5000 });
+  }
+
+  /**
+   * Fill From and To date input boxes inside the Apply for leave dialog.
+   * Accepts DD/MM/YYYY (e.g. "21/12/2026") or YYYY-MM-DD (e.g. "2026-12-21").
+   * @param {string} fromDate
+   * @param {string} [toDate=fromDate]
+   */
+  async fillLeaveDates(fromDate, toDate = fromDate) {
+    const fromIso = this.normalizeLeaveDateInput(fromDate);
+    const toIso = this.normalizeLeaveDateInput(toDate);
+
+    await expect(this.leaveFromDateInput).toBeVisible({ timeout: 5000 });
+    await this.leaveFromDateInput.fill(fromIso);
+    await expect(this.leaveFromDateInput).toHaveValue(fromIso);
+
+    await expect(this.leaveToDateInput).toBeVisible({ timeout: 5000 });
+    await this.leaveToDateInput.fill(toIso);
+    await expect(this.leaveToDateInput).toHaveValue(toIso);
+  }
+
+  /**
+   * Populates the open Apply for leave dialog fields.
+   * @param {{ leaveType: string, fromDate: string, toDate: string, halfDay: boolean, reason?: string }} options
+   */
+  async _populateApplyLeaveForm({ leaveType, fromDate, toDate, halfDay, reason }) {
+    await this.selectLeaveType(leaveType);
+    await this.fillLeaveDates(fromDate, toDate);
+
+    if (halfDay && (await this.leaveHalfDaySwitch.isVisible({ timeout: 1000 }).catch(() => false))) {
+      const checked = await this.leaveHalfDaySwitch.isChecked().catch(() => false);
+      if (!checked) {
+        await this.leaveHalfDaySwitch.setChecked(true);
+      }
+    }
+
+    if (reason && (await this.leaveReasonInput.isVisible({ timeout: 1000 }).catch(() => false))) {
+      await this.leaveReasonInput.fill(reason);
+    }
+  }
+
+  /**
+   * Submit the Apply for leave dialog via "Send request" and wait for dismissal.
+   */
+  async submitLeaveRequest() {
+    await expect(this.sendLeaveRequestButton).toBeVisible({ timeout: 5000 });
+    await expect(this.sendLeaveRequestButton).toBeEnabled({ timeout: 5000 });
+    await this.sendLeaveRequestButton.click();
+    await expect(this.applyLeaveDialog).toBeHidden({ timeout: 15000 });
+    await this.waitForAppReady();
+  }
+
+  /**
+   * Filters a list of leave elements by date, leave type, and status text.
+   * @param {import('@playwright/test').Locator} baseLocator
+   * @param {string} dateDisplay - e.g. "21 Dec 2026"
+   * @param {string} [leaveType]
+   * @param {string} [status]
+   */
+  _filterLeaveEntries(baseLocator, dateDisplay, leaveType, status) {
+    let items = baseLocator.filter({ hasText: new RegExp(escapeRegExp(dateDisplay), 'i') });
+    if (leaveType) {
+      items = items.filter({ hasText: new RegExp(escapeRegExp(leaveType), 'i') });
+    }
+    if (status) {
+      items = items.filter({ hasText: new RegExp(`\\b${escapeRegExp(status)}\\b`, 'i') });
+    }
+    return items;
+  }
+
+  /**
+   * Get a leave request card in the "My leaves" tab filtered by date, leave type, and status.
+   * @param {string} dateDisplay - e.g. "21 Dec 2026"
+   * @param {string} [leaveType]
+   * @param {string} [status]
+   */
+  getMyLeaveCard(dateDisplay, leaveType, status) {
+    return this._filterLeaveEntries(this.myLeaveCards, dateDisplay, leaveType, status);
+  }
+
+  /**
+   * Get a leave request table row in the "Requests" tab filtered by date, leave type, and status.
+   * @param {string} dateDisplay - e.g. "21 Dec 2026"
+   * @param {string} [leaveType]
+   * @param {string} [status]
+   */
+  getLeaveRequestRow(dateDisplay, leaveType, status) {
+    return this._filterLeaveEntries(this.leaveRequestRows, dateDisplay, leaveType, status);
+  }
+
+  /**
+   * Withdraw a matching pending leave request from "My leaves" so tests stay idempotent.
+   * Returns true if a pending request was found and withdrawn, false otherwise.
+   * @param {string} dateDisplay - e.g. "21 Dec 2026"
+   * @param {string} [leaveType='Casual leave']
+   */
+  async withdrawPendingLeave(dateDisplay, leaveType = 'Casual leave') {
+    await this.openLeavesTab('mine');
+    const pendingCard = this.getMyLeaveCard(dateDisplay, leaveType, 'Pending').first();
+    const isPendingVisible = await pendingCard.isVisible({ timeout: 2500 }).catch(() => false);
+    if (!isPendingVisible) {
+      return false;
+    }
+
+    const withdrawBtn = pendingCard.getByRole('button', { name: /^withdraw$/i }).first();
+    await expect(withdrawBtn).toBeVisible({ timeout: 5000 });
+    await withdrawBtn.click();
+
+    await expect(this.withdrawConfirmDialog).toBeVisible({ timeout: 8000 });
+    await expect(this.confirmWithdrawButton).toBeVisible({ timeout: 5000 });
+    await this.confirmWithdrawButton.click();
+    await expect(this.withdrawConfirmDialog).toBeHidden({ timeout: 15000 });
+    await expect(pendingCard).toBeHidden({ timeout: 15000 });
+    await this.waitForAppReady();
+    return true;
+  }
+
+  /**
+   * Complete Apply for leave flow from /staff/leaves:
+   * clicks "Apply for leave", selects leave type, fills From/To dates, and clicks "Send request".
+   * Automatically cleans up any stale pending leave for the exact target date before re-opening.
+   *
+   * @param {{ leaveType?: string, fromDate: string, toDate?: string, halfDay?: boolean, reason?: string }} options
+   */
+  async applyForLeave({ leaveType = 'Casual leave', fromDate, toDate = fromDate, halfDay = false, reason } = {}) {
+    const displayDate = this.formatLeaveDisplayDate(fromDate);
+    const formOptions = { leaveType, fromDate, toDate, halfDay, reason };
+
+    await this.openApplyLeaveDialog();
+    await this._populateApplyLeaveForm(formOptions);
+
+    // Self-heal if a leftover pending leave on the exact target date blocks Send request
+    const overlapWarning = this.applyLeaveDialog.getByText(/overlaps a pending leave/i);
+    if (await overlapWarning.isVisible({ timeout: 500 }).catch(() => false)) {
+      await this.cancelApplyLeaveButton.click();
+      await expect(this.applyLeaveDialog).toBeHidden({ timeout: 5000 });
+      const cleared = await this.withdrawPendingLeave(displayDate, leaveType);
+      if (!cleared) {
+        throw new Error(`Leave request for ${displayDate} (${leaveType}) overlaps an existing non-withdrawable leave.`);
+      }
+      await this.openApplyLeaveDialog();
+      await this._populateApplyLeaveForm(formOptions);
+    }
+
+    await expect(this.applyLeaveSummary).toContainText(
+      new RegExp(escapeRegExp(displayDate), 'i'),
+      { timeout: 5000 }
+    );
+    await this.submitLeaveRequest();
   }
 }
 

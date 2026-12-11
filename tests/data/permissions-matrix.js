@@ -74,6 +74,8 @@ const BRANCH_ROLES = [
     canEditStaffRole: true,
     canDeleteStaff: true,
     canViewStaff: true,
+    canAccessStaffLeaves: true,
+    canApplyStaffLeave: true,
     description: 'Common across all branches with full management capability',
   },
   {
@@ -108,6 +110,8 @@ const BRANCH_ROLES = [
     canEditStaffRole: false,
     canDeleteStaff: false,
     canViewStaff: true,
+    canAccessStaffLeaves: true,
+    canApplyStaffLeave: true,
     description: 'Branch-specific manager with operational permissions',
   },
   {
@@ -142,6 +146,8 @@ const BRANCH_ROLES = [
     canEditStaffRole: false,
     canDeleteStaff: false,
     canViewStaff: true,
+    canAccessStaffLeaves: false,
+    canApplyStaffLeave: false,
     description: 'Branch-specific receptionist with member registration, POS sales, leads, attendance, and read-only plans permissions',
   },
   {
@@ -176,6 +182,8 @@ const BRANCH_ROLES = [
     canEditStaffRole: false,
     canDeleteStaff: false,
     canViewStaff: true,
+    canAccessStaffLeaves: false,
+    canApplyStaffLeave: false,
     description: 'Branch-specific trainer with training access and leads / manual punch / plan write / member CRUD restrictions',
   },
 ];
@@ -209,6 +217,8 @@ const PERMISSIONS = [
     canEditStaffRole: true,
     canDeleteStaff: true,
     canViewStaff: true,
+    canAccessStaffLeaves: true,
+    canApplyStaffLeave: true,
 
     // ── Sales / Billing / Reports / Modules ───────────────
     canAccessSales: true,
@@ -252,11 +262,12 @@ const PERMISSIONS = [
     addStaffButtonHidden: false,
     deleteStaffMenuHidden: false,
     staffRolesCardHidden: false,
+    applyLeaveButtonHidden: false,
 
     // ── Route Access ─────────────────────────────────────
     allowedRoutes: [
       '/dashboard', '/members', '/attendance', '/sales', '/leads',
-      '/training', '/calendar', '/staff', '/plans', '/session-plans', '/facility-plans',
+      '/training', '/calendar', '/staff', '/staff/leaves', '/plans', '/session-plans', '/facility-plans',
       '/payments-workspace/payments', '/products', '/reports', '/billing-invoice',
     ],
     forbiddenRoutes: ['/roles', '/users'],
@@ -283,6 +294,8 @@ const PERMISSIONS = [
     canEditStaffRole: false,
     canDeleteStaff: false,
     canViewStaff: true,
+    canAccessStaffLeaves: true,
+    canApplyStaffLeave: true,
 
     canAccessSales: true,
     canAccessBilling: false,
@@ -324,11 +337,12 @@ const PERMISSIONS = [
     addStaffButtonHidden: true,
     deleteStaffMenuHidden: true,
     staffRolesCardHidden: true,
+    applyLeaveButtonHidden: false,
 
     allowedRoutes: [
       '/dashboard', '/members', '/attendance', '/sales', '/leads',
       '/training', '/calendar', '/plans', '/session-plans', '/facility-plans',
-      '/payments-workspace/payments', '/products', '/reports', '/staff',
+      '/payments-workspace/payments', '/products', '/reports', '/staff', '/staff/leaves',
     ],
     forbiddenRoutes: ['/roles', '/users', '/billing-invoice'],
   },
@@ -354,6 +368,8 @@ const PERMISSIONS = [
     canEditStaffRole: false,
     canDeleteStaff: false,
     canViewStaff: true,
+    canAccessStaffLeaves: false,
+    canApplyStaffLeave: false,
 
     canAccessSales: false,
     canAccessBilling: false,
@@ -395,6 +411,7 @@ const PERMISSIONS = [
     addStaffButtonHidden: true,
     deleteStaffMenuHidden: true,
     staffRolesCardHidden: true,
+    applyLeaveButtonHidden: true,
 
     allowedRoutes: [
       '/dashboard', '/members', '/attendance', '/leads', '/calendar', '/facilities', '/plans', '/session-plans', '/facility-plans',
@@ -402,7 +419,7 @@ const PERMISSIONS = [
     ],
     forbiddenRoutes: [
       '/products', '/inventory', '/reports', '/billing-invoice',
-      '/roles', '/users', '/settings',
+      '/roles', '/users', '/settings', '/staff/leaves',
     ],
   },
 
@@ -427,6 +444,8 @@ const PERMISSIONS = [
     canEditStaffRole: false,
     canDeleteStaff: false,
     canViewStaff: true,
+    canAccessStaffLeaves: false,
+    canApplyStaffLeave: false,
 
     canAccessSales: false,
     canAccessBilling: false,
@@ -468,13 +487,14 @@ const PERMISSIONS = [
     addStaffButtonHidden: true,
     deleteStaffMenuHidden: true,
     staffRolesCardHidden: true,
+    applyLeaveButtonHidden: true,
 
     allowedRoutes: [
       '/dashboard', '/members', '/attendance', '/training', '/calendar', '/plans', '/session-plans', '/staff',
     ],
     forbiddenRoutes: [
       '/sales', '/leads', '/facility-plans', '/payments-workspace/payments', '/products', '/inventory',
-      '/reports', '/billing-invoice', '/roles', '/users', '/settings',
+      '/reports', '/billing-invoice', '/roles', '/users', '/settings', '/staff/leaves',
     ],
   },
 ];
@@ -495,6 +515,7 @@ const RBAC_DATA_MATRIX = [
       '/training',
       '/calendar',
       '/staff',
+      '/staff/leaves',
       '/plans',
       '/session-plans',
       '/facility-plans',
@@ -519,6 +540,7 @@ const RBAC_DATA_MATRIX = [
       'button:has-text("Add Facility Plan")',
       'button[aria-label="Add Staff"]',
       'button[role="radio"]:has-text("Staff Roles")',
+      'button[data-testid="leave-apply"]',
       'button[aria-label="Sell"]',
       'button[aria-label="Edit"]',
       'button[aria-label="Delete"]',
@@ -554,6 +576,7 @@ const RBAC_DATA_MATRIX = [
       '/products',
       '/reports',
       '/staff',
+      '/staff/leaves',
     ],
     forbiddenUrls: [
       '/roles',
@@ -571,6 +594,7 @@ const RBAC_DATA_MATRIX = [
       'button:has-text("Add Facility Plan")',
       'button[aria-label="Sell"]',
       'button[aria-label="Edit"]',
+      'button[data-testid="leave-apply"]',
     ],
     hiddenSelectors: [
       'a[href*="billing-invoice"]',
@@ -614,6 +638,7 @@ const RBAC_DATA_MATRIX = [
       '/roles',
       '/users',
       '/settings',
+      '/staff/leaves',
     ],
     visibleSelectors: [
       'table tbody tr',
@@ -626,6 +651,7 @@ const RBAC_DATA_MATRIX = [
       'a[href*="/products"]',
       'button[aria-label="Add Staff"]',
       'button[role="radio"]:has-text("Staff Roles")',
+      'button[data-testid="leave-apply"]',
       'a[href*="/reports"]',
       'a[href*="billing-invoice"]',
       'button[aria-label="Sell"]',
@@ -674,6 +700,7 @@ const RBAC_DATA_MATRIX = [
       '/roles',
       '/users',
       '/settings',
+      '/staff/leaves',
     ],
     visibleSelectors: [
       'button:has-text("Add member")',
@@ -686,6 +713,7 @@ const RBAC_DATA_MATRIX = [
     hiddenSelectors: [
       'button[aria-label="Add Staff"]',
       'button[role="radio"]:has-text("Staff Roles")',
+      'button[data-testid="leave-apply"]',
       'a[href*="/reports"]',
       'a[href*="billing-invoice"]',
       'button:has-text("Add Plan")',
