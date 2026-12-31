@@ -125,7 +125,7 @@ npx playwright test tests/<folder> --project=all-branches
 Run every test once, or list tests without running them:
 ```bash
 npx playwright test --project=all-branches
-npx playwright test --project=all-branches --list
+npx playwright test --project=all-branches --list --reporter=list
 ```
 
 Always include `--project=all-branches`. Without it, tests tagged with a role run again in that role's project. The `npm run test:*` shortcuts in `package.json` already include it, except `test:ui`; see the [main README](../README.md).

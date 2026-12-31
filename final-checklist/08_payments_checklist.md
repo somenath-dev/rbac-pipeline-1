@@ -149,7 +149,7 @@ Recorded in the spec as of `2026-12-30`. Re-check these on each release.
 ### Execution Commands
 ```bash
 # List the tests without running them
-npx playwright test tests/refundpermit --project=all-branches --list
+npx playwright test tests/refundpermit --project=all-branches --list --reporter=list
 
 # Run only the role restriction checks (no refunds are made)
 npx playwright test tests/refundpermit --project=all-branches --grep "@rbac-restriction"

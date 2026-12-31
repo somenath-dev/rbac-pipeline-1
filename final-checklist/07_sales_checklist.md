@@ -168,7 +168,7 @@ Recorded in the spec as of `2026-12-30`. Re-check these on each release.
 ### Execution Commands
 ```bash
 # List the tests without running them
-npx playwright test tests/posmanagement --project=all-branches --list
+npx playwright test tests/posmanagement --project=all-branches --list --reporter=list
 
 # Run both POS suites (creates real sales in the shared workspace)
 npx playwright test tests/posmanagement --project=all-branches
