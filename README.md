@@ -54,6 +54,8 @@ npm run report          # open the last HTML report
 | `npm run test:membership-plan` | Membership plans |
 | `npm run test:service-plan` | Service plans |
 | `npm run test:facility-plan` | Facility plans |
+| `npm run test:products` | Products, categories, brands, and suppliers |
+| `npm run test:invoices` | Invoice preview, settings, and billing access (read-only) |
 | `npm run test:sales` | Membership and service sales |
 | `npm run test:refunds` | Refunds |
 | `npm run test:staff` | Staff permissions and leave requests |
@@ -65,9 +67,14 @@ npm run test:members -- --grep "@manager"
 npm run test:members -- --grep "@branch-main"
 ```
 
+Product and invoice tests also have a priority tag: `@critical`, `@high`, `@medium`, `@low`, or `@boundary`.
+```bash
+npm run test:products -- --grep "@critical"
+```
+
 When calling Playwright directly, include `--project=all-branches`. Without it, tests tagged with a role run a second time.
 
-There are no dedicated tests yet for sign-in, sign-up, products, inventory, marketing, settings, notifications, or integrations.
+There are no dedicated tests yet for sign-in, sign-up, inventory, marketing, settings, notifications, or integrations.
 
 ---
 
@@ -76,12 +83,15 @@ There are no dedicated tests yet for sign-in, sign-up, products, inventory, mark
 ```text
 ├── docs/business-specification/   # Business rules for each module
 ├── final-checklist/               # QA checklists for all 20 modules
+├── test-cases/                    # Step-by-step manual test cases with RBAC matrix (modules 09 and 11)
 ├── pages/                         # Page objects: locators and actions for each screen
 ├── tests/
 │   ├── auth.setup.js              # Signs in and saves a session for each role
 │   ├── api/                       # API access checks
 │   ├── membermanagement/          # Members, training, attendance, leads
 │   ├── planandsetupmanagement/    # Membership, service, and facility plans
+│   ├── productmanagement/         # Products, categories, brands, suppliers
+│   ├── invoicemanagement/         # Invoice preview, settings, billing access
 │   ├── posmanagement/             # Membership and service sales
 │   ├── refundpermit/              # Refunds
 │   ├── staffleave/                # Staff leave requests
@@ -97,3 +107,4 @@ Tests run one at a time because branches share the same Admin account.
 
 - **Business specifications:** [docs/business-specification/](docs/business-specification/), starting with [SUMMARY.md](docs/business-specification/SUMMARY.md)
 - **QA checklists and test coverage:** [final-checklist/README.md](final-checklist/README.md)
+- **Manual test cases:** [Products](test-cases/11_products_test_cases.md) and [Invoices](test-cases/09_invoices_test_cases.md)

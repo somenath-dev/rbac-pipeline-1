@@ -3,7 +3,7 @@
 This folder holds the QA checklists for all 20 ScoreFit modules: **1,073 test cases** for manual testing and Playwright automation. Each checklist is based on the matching specification in `docs/business-specification/`, which was checked against the live app on `2026-12-30`.
 
 - **Test environment:** `https://scorefit-dev.web.app`
-- **Checked live as:** `Admin` only, on workspace `Demogym`, `Main Branch`, `Growth Plan`. Rules for other roles were not confirmed live.
+- **Checked live as:** `Admin` only, on workspace `Demogym`, `Main Branch`, `Growth Plan`. Rules for other roles were not confirmed live, except for modules 09 and 11 (checked `2027-01-01`).
 
 ---
 
@@ -48,9 +48,9 @@ final-checklist/
 | **06** | [Subscriptions](06_subscriptions_checklist.md) | `/sales/memberships`, `/members/:id` | 19 | 14 | 16 | **49** | 2 | 3 | 44 | `postc1-salemembership`, `rtc1-refund` |
 | **07** | [Sales & Orders (POS)](07_sales_checklist.md) | `/sales/orders`, `/sales/services`, and the `New Sale` dialog | 30 | 16 | 15 | **61** | 5 | 2 | 54 | `postc1-salemembership`, `postc1-saleserviceplan`, `rtc1-refund` |
 | **08** | [Payments](08_payments_checklist.md) | `/payments-workspace/payments`, `/payments-workspace/refunds`, `/payments-workspace/coupons` | 21 | 12 | 11 | **44** | 4 | 2 | 38 | `rtc1-refund`, `postc1-salemembership` |
-| **09** | [Invoices](09_invoices_checklist.md) | `/sales/orders`, `/payments-workspace/payments`, `/tenant-settings` | 15 | 10 | 14 | **39** | 1 | 2 | 36 | `postc1-salemembership`, `postc1-saleserviceplan`, `rtc1-refund` |
+| **09** | [Invoices](09_invoices_checklist.md) | `/sales/orders`, `/payments-workspace/payments`, `/tenant-settings` | 15 | 10 | 14 | **39** | 19 | 4 | 16 | `itc1` to `itc3`, `postc1-salemembership`, `postc1-saleserviceplan` |
 | **10** | [Attendance](10_attendance_checklist.md) | `/attendance`, `/me?view=attendance`, `/devices` | 18 | 12 | 12 | **42** | 4 | 1 | 37 | `tc5-attendance-member` |
-| **11** | [Products](11_products_checklist.md) | `/products/catalog`, `/products/suppliers` | 19 | 12 | 12 | **43** | 0 | 0 | 43 | None |
+| **11** | [Products](11_products_checklist.md) | `/products/catalog`, `/products/suppliers` | 19 | 12 | 12 | **43** | 33 | 3 | 7 | `prtc1` to `prtc5` |
 | **12** | [Inventory](12_inventory_checklist.md) | `/products/inventory`, `/products/receive-stock`, `/products/movements` | 19 | 10 | 14 | **43** | 0 | 0 | 43 | None |
 | **13** | [Staff & Roles](13_staff_and_roles_checklist.md) | `/staff`, `/staff/roles`, `/staff/leaves`, `/staff/payroll` | 27 | 15 | 16 | **58** | 3 | 7 | 48 | `stc1-stafffullpermission`, `stc2-staffmanagepermission`, `sltc1-staffleave` |
 | **14** | [Marketing](14_marketing_checklist.md) | `/members/community`, `/community-settings`, `/public-profile`, `/offers` | 22 | 15 | 16 | **53** | 0 | 0 | 53 | None |
@@ -60,7 +60,7 @@ final-checklist/
 | **18** | [Integrations](18_integrations_checklist.md) | `/devices`, `/plugins`, `/ai-assistant` | 25 | 15 | 16 | **56** | 0 | 0 | 56 | None |
 | **19** | [Facilities](19_facilities_checklist.md) | `/facility-plans`, `/facilities`, `/sales/facility-bookings` | 28 | 18 | 20 | **66** | 6 | 1 | 59 | `ptc4-create-facilityplan`, `ptc5-edit-delete-facilityplan` |
 | **20** | [Training](20_training_checklist.md) | `/training/workouts/plans`, `/training/diet/plans`, `/sales/services`, `/calendar` | 33 | 18 | 16 | **67** | 4 | 2 | 61 | `tc4-assigned-training`, `postc1-saleserviceplan` |
-| | **Total** | | **472** | **296** | **305** | **1,073** | **49** | **34** | **990** | |
+| | **Total** | | **472** | **296** | **305** | **1,073** | **100** | **39** | **934** | |
 
 Test names are shortened. Each checklist names the exact file for every `Automated` and `Partial` case. Update this table when cases or statuses change.
 
@@ -87,6 +87,9 @@ Each checklist also lists **Known Defects & Limitations** and **Open Questions f
 ## ⚡ Execution Guidelines for QA Engineers
 
 ### Manual testing
+
+Modules 09 and 11 also have step-by-step manual cases with priorities and an RBAC matrix in [`test-cases/`](../test-cases/).
+
 1. Read the module's test data and safety notes first.
 2. Follow the **Execution Steps** and compare with the **Expected Result**.
 3. Mark `Pass` or `Fail` in the **Manual Check** column.
@@ -100,6 +103,7 @@ Each checklist also lists **Known Defects & Limitations** and **Open Questions f
 > - `tc5-attendance-member` punches attendance for people already in the list.
 > - `ptc5-edit-delete-facilityplan` edits and deletes an existing plan, which could be a real one.
 > - `postc1-*` and `rtc1-refund` create real sales and refunds. The refund test can refund an existing order.
+> - `tests/productmanagement` creates `QA-` products, categories, brands, and suppliers, and deletes them afterwards.
 > - `sltc1-staffleave` uses a fixed date, 21 December 2026, which has passed.
 
 Save sign-in sessions for all roles:
@@ -116,6 +120,8 @@ npx playwright test tests/<folder> --project=all-branches
 | :--- | :--- |
 | `tests/membermanagement` | Members, leads, assigned training, attendance |
 | `tests/planandsetupmanagement` | Membership, service, and facility plans |
+| `tests/productmanagement` | Products, categories, brands, and suppliers |
+| `tests/invoicemanagement` | Invoice preview, settings, and billing access (read-only) |
 | `tests/posmanagement` | Membership and service sales |
 | `tests/refundpermit` | Refunds |
 | `tests/staffpermission` | Staff management permissions |

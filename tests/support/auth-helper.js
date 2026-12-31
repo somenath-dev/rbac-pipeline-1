@@ -289,8 +289,28 @@ async function applyAuthState(context, authData) {
   }
 }
 
+/**
+ * Signs in again if the cached session has expired, i.e. the app sent the page to /signin.
+ * Call it after opening a page. Returns true if a new sign-in was needed.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {import('@playwright/test').BrowserContext} context
+ * @param {string} role
+ * @param {string} branchId
+ * @param {string} [baseURL]
+ */
+async function renewSessionIfExpired(page, context, role, branchId, baseURL) {
+  const expired = await page.waitForURL(/\/signin/, { timeout: 2500 }).then(() => true).catch(() => false);
+  if (!expired) return false;
+  const renewed = await loginAndSaveAuthState(page, context, role, branchId, baseURL || '');
+  // Later page loads must use the new session, not the expired one applied at the start.
+  await applyAuthState(context, renewed);
+  return true;
+}
+
 module.exports = {
   authenticateSession,
+  renewSessionIfExpired,
   getOrSaveAuthState,
   applyAuthState,
   injectIndexedDB,

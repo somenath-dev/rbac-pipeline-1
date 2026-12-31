@@ -43,22 +43,19 @@ class OrdersPage extends BasePage {
     // 3. Status Filter Tabs & Chips
     // Priority: getByRole
     // ==========================================
-    this.allStatusTab = page.getByRole('button', { name: /^all\s+\d+/i })
-      .or(page.getByRole('button', { name: /^all$/i }));
-    this.completedStatusTab = page.getByRole('button', { name: /^completed\s+\d+/i })
-      .or(page.getByRole('button', { name: /^completed$/i }));
-    this.paymentDueStatusTab = page.getByRole('button', { name: /^payment due/i });
-    this.cancelledStatusTab = page.getByRole('button', { name: /^cancelled\s+\d+/i })
-      .or(page.getByRole('button', { name: /^cancelled$/i }));
-    this.draftStatusTab = page.getByRole('button', { name: /^draft/i });
+    this.allStatusTab = page.getByRole('radio', { name: /^all(\s+\d+)?$/i });
+    this.completedStatusTab = page.getByRole('radio', { name: /^completed/i });
+    this.paymentDueStatusTab = page.getByRole('radio', { name: /^payment due/i });
+    this.cancelledStatusTab = page.getByRole('radio', { name: /^cancelled/i });
+    this.draftStatusTab = page.getByRole('radio', { name: /^draft/i });
 
     // ==========================================
     // 4. Date / Period Filter Chips
     // Priority: getByRole
     // ==========================================
-    this.todayPeriodButton = page.getByRole('button', { name: /^today$/i });
-    this.thisMonthPeriodButton = page.getByRole('button', { name: /^this month$/i });
-    this.allTimePeriodButton = page.getByRole('button', { name: /^all time$/i });
+    this.todayPeriodButton = page.getByRole('radio', { name: /^today$/i });
+    this.thisMonthPeriodButton = page.getByRole('radio', { name: /^this month$/i });
+    this.allTimePeriodButton = page.getByRole('radio', { name: /^all time$/i });
 
     // ==========================================
     // 5. Primary Page Actions & Controls
@@ -87,10 +84,8 @@ class OrdersPage extends BasePage {
     this.colHeaderActions = page.getByRole('columnheader', { name: /actions/i });
 
     // Row Action Buttons
-    this.downloadInvoiceButtons = page.getByRole('button', { name: 'Download Invoice' })
-      .or(page.locator('button[aria-label="Download Invoice"]'));
-    this.viewDetailsButtons = page.getByRole('button', { name: 'View Details' })
-      .or(page.locator('button[aria-label="View Details"]'));
+    this.downloadInvoiceButtons = page.getByRole('menuitem', { name: 'Download Invoice' });
+    this.viewDetailsButtons = page.getByRole('menuitem', { name: 'View Details' });
 
     // ==========================================
     // 7. Order Details Drawer
@@ -137,8 +132,7 @@ class OrdersPage extends BasePage {
    * @param {string} identifier
    */
   getViewDetailsButtonForRow(identifier) {
-    return this.getRow(identifier).getByRole('button', { name: 'View Details' })
-      .or(this.getRow(identifier).locator('button[aria-label="View Details"]'));
+    return this.getRow(identifier).getByRole('menuitem', { name: 'View Details' });
   }
 
   /**
@@ -146,8 +140,7 @@ class OrdersPage extends BasePage {
    * @param {string} identifier
    */
   getDownloadInvoiceButtonForRow(identifier) {
-    return this.getRow(identifier).getByRole('button', { name: 'Download Invoice' })
-      .or(this.getRow(identifier).locator('button[aria-label="Download Invoice"]'));
+    return this.getRow(identifier).getByRole('menuitem', { name: 'Download Invoice' });
   }
 
   /**

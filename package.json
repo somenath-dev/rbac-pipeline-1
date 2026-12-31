@@ -16,6 +16,8 @@
     "test:membership-plan": "playwright test tests/planandsetupmanagement/ptc- tests/planandsetupmanagement/ptc1- --project=all-branches",
     "test:service-plan": "playwright test tests/planandsetupmanagement/ptc2- tests/planandsetupmanagement/ptc3- --project=all-branches",
     "test:facility-plan": "playwright test tests/planandsetupmanagement/ptc4- tests/planandsetupmanagement/ptc5- --project=all-branches",
+    "test:products": "playwright test tests/productmanagement --project=all-branches",
+    "test:invoices": "playwright test tests/invoicemanagement --project=all-branches",
     "test:sales": "playwright test tests/posmanagement --project=all-branches",
     "test:refunds": "playwright test tests/refundpermit --project=all-branches",
     "test:staff": "playwright test tests/staffpermission tests/staffleave --project=all-branches",

@@ -3,6 +3,14 @@ const { expect } = require('@playwright/test');
 const { BasePage } = require('./BasePage.js');
 
 /**
+ * Column header by its label. When the mouse is over a header the app adds
+ * "Sort" and "column menu" buttons to its name, so an exact match is not reliable.
+ * @param {import('@playwright/test').Page} page
+ * @param {string} label
+ */
+const columnHeader = (page, label) => page.getByRole('columnheader', { name: new RegExp(`^${label}( Sort.*)?$`) });
+
+/**
  * Page Object Model for ScoreFit Product Catalog sub-view (/products/catalog).
  */
 class ProductCatalogPage extends BasePage {
@@ -17,25 +25,19 @@ class ProductCatalogPage extends BasePage {
     // 1. Navigation Cards (View switcher)
     // Priority: getByTestId > getByRole
     // =========================================================================
-    this.viewInventoryButton = page.getByTestId('products-view-inventory')
-      .or(page.getByRole('button', { name: /inventory/i }));
-    this.viewCatalogButton = page.getByTestId('products-view-catalog')
-      .or(page.getByRole('button', { name: /catalog/i }));
-    this.viewSuppliersButton = page.getByTestId('products-view-suppliers')
-      .or(page.getByRole('button', { name: /suppliers/i }));
-    this.viewMovementsButton = page.getByTestId('products-view-movements')
-      .or(page.getByRole('button', { name: /movements/i }));
+    this.viewInventoryButton = page.getByRole('radio', { name: /^inventory/i });
+    this.viewCatalogButton = page.getByRole('radio', { name: /^catalog/i });
+    this.viewSuppliersButton = page.getByRole('radio', { name: /^suppliers/i });
+    this.viewMovementsButton = page.getByRole('radio', { name: /^movements/i });
     this.showNextCardsButton = page.getByRole('button', { name: /show next cards/i });
 
     // =========================================================================
     // 2. Tab & Entity Category Filters
     // =========================================================================
-    this.productsTab = page.getByRole('button', { name: /^products\s+\d+/i })
-      .or(page.getByRole('button', { name: /^products$/i }));
-    this.categoriesTab = page.getByRole('button', { name: /^categories\s+\d+/i })
-      .or(page.getByRole('button', { name: /^categories$/i }));
-    this.brandsTab = page.getByRole('button', { name: /^brands\s+\d+/i })
-      .or(page.getByRole('button', { name: /^brands$/i }));
+    // The app shows these as radios, e.g. "Products 9". The number is hidden when the list is empty.
+    this.productsTab = page.getByRole('radio', { name: /^products(\s+\d+)?$/i });
+    this.categoriesTab = page.getByRole('radio', { name: /^categories(\s+\d+)?$/i });
+    this.brandsTab = page.getByRole('radio', { name: /^brands(\s+\d+)?$/i });
 
     // =========================================================================
     // 3. Search & Scope Controls
@@ -49,16 +51,18 @@ class ProductCatalogPage extends BasePage {
     // =========================================================================
     // 4. Primary Actions
     // =========================================================================
-    this.addProductButton = page.getByRole('button', { name: /add product/i })
-      .or(page.locator('button:has-text("Add Product"), button[aria-label*="Add Product" i]'));
+    this.addProductButton = page.getByRole('button', { name: /add product/i });
+    this.addCategoryButton = page.getByRole('button', { name: /add category/i });
+    this.addBrandButton = page.getByRole('button', { name: /add brand/i });
 
     // =========================================================================
     // 5. Data Table, Rows & Row Actions
     // =========================================================================
     this.table = page.locator('.MuiDataGrid-root, table');
     this.tableRows = page.locator('.MuiDataGrid-row, tbody tr');
-    this.editButtons = page.getByRole('button', { name: 'Edit' });
-    this.deleteButtons = page.getByRole('button', { name: 'Delete' });
+    this.editButtons = this.tableRows.getByRole('menuitem', { name: 'Edit' });
+    this.deleteButtons = this.tableRows.getByRole('menuitem', { name: 'Delete' });
+    this.actionsColumnHeader = page.getByRole('columnheader', { name: 'Actions' });
 
     // =========================================================================
     // 6. Pagination Controls
@@ -71,8 +75,8 @@ class ProductCatalogPage extends BasePage {
     // 7. Add / Edit Product Modal Dialog
     // =========================================================================
     this.productModal = page.getByRole('dialog')
-      .or(page.locator('.MuiDialog-root, [role="dialog"], .MuiDrawer-paper'))
-      .filter({ hasText: /product/i });
+      .filter({ has: page.getByRole('heading', { name: /^(add|edit) product/i }) });
+    this.fieldErrors = this.productModal.locator('.MuiFormHelperText-root.Mui-error');
     this.productModalTitle = this.productModal.locator('h1, h2, h3, h4, h5, h6, [class*="title" i]').first();
 
     // Default look preset options
@@ -84,13 +88,8 @@ class ProductCatalogPage extends BasePage {
     this.lookGenericButton = this.productModal.getByRole('button', { name: 'Generic', exact: true });
 
     // Form inputs
-    this.productNameInput = this.productModal.locator('input[name="name"]')
-      .or(this.productModal.getByRole('textbox', { name: /^name/i }))
-      .or(this.productModal.getByLabel(/^name/i));
-    this.sellingPriceInput = this.productModal.locator('input[name="price"]')
-      .or(this.productModal.getByRole('textbox', { name: /price/i }))
-      .or(this.productModal.getByLabel(/price/i))
-      .or(this.productModal.locator('input[name*="price"], input[type="number"]'));
+    this.productNameInput = this.productModal.locator('input[name="name"]');
+    this.sellingPriceInput = this.productModal.locator('input[name="price"]');
     this.categoryInput = this.productModal.locator('input[name="categoryId"]')
       .or(this.productModal.getByRole('combobox', { name: /categor/i }))
       .or(this.productModal.getByLabel(/categor/i))
@@ -100,8 +99,12 @@ class ProductCatalogPage extends BasePage {
       .or(this.productModal.getByLabel(/brand/i))
       .or(this.productModal.locator('#brand-select, [aria-labelledby*="brand"], [data-testid*="brand"]'));
     this.lowStockThresholdInput = this.productModal.locator('input[name="lowStockThreshold"]');
+    // The fields below are inside "More options". Call openMoreOptions() first.
     this.skuInput = this.productModal.locator('input[name="sku"]');
     this.barcodeInput = this.productModal.locator('input[name="barcode"]');
+    this.hsnInput = this.productModal.locator('input[name="hsnCode"]');
+    this.descriptionInput = this.productModal.locator('[name="description"]');
+    this.trackStockSwitch = this.productModal.getByRole('switch', { name: /track stock/i });
 
     // Dialog action buttons
     this.changePhotoButton = this.productModal.getByRole('button', { name: 'Change Photo' });
@@ -116,7 +119,7 @@ class ProductCatalogPage extends BasePage {
     // =========================================================================
     // 8. Delete Confirmation Dialog
     // =========================================================================
-    this.deleteConfirmDialog = page.getByRole('dialog').filter({ hasText: /delete product/i });
+    this.deleteConfirmDialog = page.getByRole('dialog', { name: /^delete (product|category|brand|supplier)$/i });
     this.confirmDeleteButton = this.deleteConfirmDialog.getByRole('button', { name: 'Delete', exact: true });
     this.cancelDeleteButton = this.deleteConfirmDialog.getByRole('button', { name: 'Cancel', exact: true });
   }
@@ -131,7 +134,7 @@ class ProductCatalogPage extends BasePage {
    */
   getRow(nameOrSku) {
     return this.page.locator('.MuiDataGrid-row, tbody tr')
-      .filter({ hasText: new RegExp(nameOrSku, 'i') }).first();
+      .filter({ hasText: nameOrSku }).first();
   }
 
   /**
@@ -139,7 +142,7 @@ class ProductCatalogPage extends BasePage {
    * @param {string} productName
    */
   getEditButtonForRow(productName) {
-    return this.getRow(productName).getByRole('button', { name: 'Edit' });
+    return this.getRow(productName).getByRole('menuitem', { name: 'Edit' });
   }
 
   /**
@@ -147,7 +150,7 @@ class ProductCatalogPage extends BasePage {
    * @param {string} productName
    */
   getDeleteButtonForRow(productName) {
-    return this.getRow(productName).getByRole('button', { name: 'Delete' });
+    return this.getRow(productName).getByRole('menuitem', { name: 'Delete' });
   }
 
   // ===========================================================================
@@ -195,62 +198,63 @@ class ProductCatalogPage extends BasePage {
   }
 
   /**
+   * Expand "More options". The first click only moves focus away from the name field,
+   * so repeat until the section reports that it is open.
+   */
+  async openMoreOptions() {
+    await expect(async () => {
+      if ((await this.moreOptionsButton.getAttribute('aria-expanded')) !== 'true') {
+        await this.moreOptionsButton.click();
+      }
+      await expect(this.moreOptionsButton).toHaveAttribute('aria-expanded', 'true', { timeout: 1000 });
+      await expect(this.skuInput).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 15000 });
+  }
+
+  /**
    * Select a preset default look
    * @param {'Protein' | 'Apparel' | 'Bottle' | 'Snacks' | 'Gear' | 'Generic'} look
    */
   async selectDefaultLook(look) {
-    const btn = this.productModal.getByRole('button', { name: new RegExp(`^${look}$`, 'i') });
-    if (await btn.isVisible().catch(() => false)) {
-      await btn.click();
-    }
+    await this.productModal.getByRole('img', { name: look, exact: true }).click();
   }
 
   /**
-   * Select a category from dropdown or input
+   * Choose an existing value, or add a new one, in the Category or Brand field.
+   * Note: the app stores a new category or brand straight away, before the product is saved.
+   * @param {import('@playwright/test').Locator} field
+   * @param {string} value
+   */
+  async chooseOrAdd(field, value) {
+    await field.click();
+    await field.fill(value);
+    const existing = this.page.getByRole('option', { name: value, exact: true });
+    const addNew = this.page.getByRole('option', { name: `Add “${value}”`, exact: true });
+    await existing.or(addNew).first().waitFor({ state: 'visible', timeout: 8000 });
+    const isNew = (await existing.count()) === 0;
+    await (isNew ? addNew : existing).first().click();
+    await expect(field).toHaveValue(value);
+    if (isNew) {
+      // Let the new record finish saving, otherwise the list reopens and swallows the next click.
+      await this.page.waitForTimeout(1500);
+    }
+    await expect(field).toHaveAttribute('aria-expanded', 'false', { timeout: 5000 });
+  }
+
+  /**
+   * Select or add a category
    * @param {string} categoryName
    */
   async selectCategory(categoryName) {
-    const catField = this.categoryInput.first();
-    if (await catField.isVisible({ timeout: 3000 }).catch(() => false)) {
-      await catField.click();
-      await this.page.waitForTimeout(500);
-
-      const option = this.page.getByRole('option', { name: new RegExp(categoryName, 'i') })
-        .or(this.page.locator('.MuiAutocomplete-option, .MuiMenuItem-root, [role="option"]').filter({ hasText: new RegExp(categoryName, 'i') }))
-        .or(this.page.locator('.MuiAutocomplete-option, .MuiMenuItem-root, [role="option"]').first());
-
-      if (await option.first().isVisible({ timeout: 2000 }).catch(() => false)) {
-        await option.first().click();
-      } else {
-        await catField.fill(categoryName);
-        await this.page.keyboard.press('Enter').catch(() => {});
-      }
-      await this.page.waitForTimeout(300);
-    }
+    await this.chooseOrAdd(this.productModal.getByRole('combobox', { name: /categor/i }), categoryName);
   }
 
   /**
-   * Select a brand from dropdown or input
+   * Select or add a brand
    * @param {string} brandName
    */
   async selectBrand(brandName) {
-    const brandField = this.brandInput.first();
-    if (await brandField.isVisible({ timeout: 3000 }).catch(() => false)) {
-      await brandField.click();
-      await this.page.waitForTimeout(500);
-
-      const option = this.page.getByRole('option', { name: new RegExp(brandName, 'i') })
-        .or(this.page.locator('.MuiAutocomplete-option, .MuiMenuItem-root, [role="option"]').filter({ hasText: new RegExp(brandName, 'i') }))
-        .or(this.page.locator('.MuiAutocomplete-option, .MuiMenuItem-root, [role="option"]').first());
-
-      if (await option.first().isVisible({ timeout: 2000 }).catch(() => false)) {
-        await option.first().click();
-      } else {
-        await brandField.fill(brandName);
-        await this.page.keyboard.press('Enter').catch(() => {});
-      }
-      await this.page.waitForTimeout(300);
-    }
+    await this.chooseOrAdd(this.productModal.getByRole('combobox', { name: /brand/i }), brandName);
   }
 
   /**
@@ -263,9 +267,11 @@ class ProductCatalogPage extends BasePage {
    * @param {number|string} [details.lowStockThreshold]
    * @param {string} [details.sku]
    * @param {string} [details.barcode]
+   * @param {string} [details.hsnCode]
+   * @param {string} [details.description]
    * @param {'Protein' | 'Apparel' | 'Bottle' | 'Snacks' | 'Gear' | 'Generic'} [details.defaultLook]
    */
-  async fillProductForm({ name, price, category, brand, lowStockThreshold, sku, barcode, defaultLook }) {
+  async fillProductForm({ name, price, category, brand, lowStockThreshold, sku, barcode, hsnCode, description, defaultLook }) {
     if (defaultLook) {
       await this.selectDefaultLook(defaultLook);
     }
@@ -287,6 +293,15 @@ class ProductCatalogPage extends BasePage {
     if (lowStockThreshold !== undefined) {
       await this.lowStockThresholdInput.fill(String(lowStockThreshold));
     }
+    if (sku || barcode || hsnCode || description) {
+      await this.openMoreOptions();
+    }
+    if (hsnCode) {
+      await this.hsnInput.fill(hsnCode);
+    }
+    if (description) {
+      await this.descriptionInput.fill(description);
+    }
     if (sku) {
       await this.skuInput.fill(sku);
     }
@@ -296,16 +311,23 @@ class ProductCatalogPage extends BasePage {
   }
 
   /**
-   * Save the product currently open in the dialog
+   * Save the product currently open in the dialog. Fails if the dialog stays open.
    */
   async saveProduct() {
     await this.saveProductButton.click();
-    try {
-      await this.productModal.waitFor({ state: 'hidden', timeout: 10000 });
-    } catch {
-      await this.page.waitForTimeout(1500);
-    }
-    await this.page.waitForTimeout(500);
+    await expect(this.productModal, 'Product dialog should close after a successful save').toBeHidden({ timeout: 15000 });
+  }
+
+  /**
+   * Open the Products, Categories or Brands list
+   * @param {'products' | 'categories' | 'brands'} list
+   */
+  async openList(list) {
+    const tab = { products: this.productsTab, categories: this.categoriesTab, brands: this.brandsTab }[list];
+    await tab.click();
+    await expect(tab).toBeChecked();
+    const header = { products: 'Product', categories: 'Category', brands: 'Brand' }[list];
+    await expect(columnHeader(this.page, header)).toBeVisible({ timeout: 10000 });
   }
 
   /**
@@ -342,8 +364,8 @@ class ProductCatalogPage extends BasePage {
     await deleteBtn.click();
     await this.deleteConfirmDialog.waitFor({ state: 'visible', timeout: 8000 });
     await this.confirmDeleteButton.click();
-    await this.deleteConfirmDialog.waitFor({ state: 'hidden', timeout: 8000 });
-    await this.page.waitForTimeout(500);
+    await this.deleteConfirmDialog.waitFor({ state: 'hidden', timeout: 10000 });
+    await expect(this.getRow(productName)).toHaveCount(0, { timeout: 10000 });
   }
 }
 
@@ -564,7 +586,83 @@ class ProductsPage extends BasePage {
   }
 }
 
+/**
+ * Page Object Model for the Create / Edit dialogs of categories, brands and suppliers.
+ */
+class CatalogEntryDialog extends BasePage {
+  /**
+   * @param {import('@playwright/test').Page} page
+   */
+  constructor(page) {
+    super(page);
+    this.dialog = page.getByRole('dialog', { name: /^(create|edit) (category|brand|supplier)/i });
+    this.nameInput = this.dialog.locator('input[name="name"]');
+    this.saveButton = this.dialog.getByRole('button', { name: /^save/i });
+    this.cancelButton = this.dialog.getByRole('button', { name: 'Cancel', exact: true });
+    this.fieldErrors = this.dialog.locator('.MuiFormHelperText-root.Mui-error');
+  }
+
+  /**
+   * Fill a labelled text field in the dialog
+   * @param {string} label
+   * @param {string} value
+   */
+  async fillField(label, value) {
+    await this.dialog.getByRole('textbox', { name: label, exact: true }).fill(value);
+  }
+
+  /**
+   * Save, and fail if the dialog stays open
+   */
+  async save() {
+    await this.saveButton.click();
+    await expect(this.dialog).toBeHidden({ timeout: 15000 });
+  }
+}
+
+/**
+ * Page Object Model for Suppliers (/products/suppliers).
+ */
+class SuppliersPage extends BasePage {
+  /**
+   * @param {import('@playwright/test').Page} page
+   */
+  constructor(page) {
+    super(page);
+    this.url = '/products/suppliers';
+    this.addSupplierButton = page.getByRole('button', { name: /add supplier/i });
+    this.tableRows = page.locator('.MuiDataGrid-row');
+    this.entryDialog = new CatalogEntryDialog(page);
+    this.deleteDialog = page.getByRole('dialog', { name: 'Delete supplier' });
+  }
+
+  async goto() {
+    await this.navigate(this.url);
+  }
+
+  /** @param {string} name */
+  getRow(name) {
+    return this.tableRows.filter({ hasText: name }).first();
+  }
+
+  async openAddSupplier() {
+    await this.addSupplierButton.click();
+    await expect(this.entryDialog.dialog).toBeVisible({ timeout: 10000 });
+  }
+
+  /** @param {string} name */
+  async deleteSupplier(name) {
+    await this.getRow(name).getByRole('menuitem', { name: 'Delete' }).click();
+    await expect(this.deleteDialog).toContainText(name);
+    await this.deleteDialog.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(this.getRow(name)).toHaveCount(0, { timeout: 10000 });
+  }
+}
+
 module.exports = {
+  CatalogEntryDialog,
+  columnHeader,
+  SuppliersPage,
   ProductsPage,
   ProductPage: ProductsPage,
   ProductCatalogPage,
