@@ -1,52 +1,52 @@
 # Product Business Specification
 
-Reverse-engineered from the `fitzocrm` source code (the only source of truth). Each chapter documents the implemented business behavior of one module: overview, actors, features, workflows, business/validation rules, permissions, state/data models, calculations, side effects, dependencies, failure/edge cases, integrations, known limitations, and traceability to code.
+Business specification for **Score.fit Business** (`https://scorefit-dev.web.app/` — formerly `fitzocrm`, with some legacy `"Fitzo CRM"` / `"Fitzo Business"` strings still present in UI copy).
+
+> **Last Live UI Audit:** `2026-12-30` against `https://scorefit-dev.web.app/` (Workspace: `Demogym`, Branch: `Main Branch` / ID `main`, Plan: `Growth Plan`, Role: `Admin`). All routes, tabs, fields, options, pricing tiers, redirects, 404s, and known UI defects reflect direct browser observation. Backend/Firestore/Cloud Function/cron internals preserved from the prior `fitzocrm` source-code specs are explicitly labeled as legacy code references where not directly observable in the browser UI.
 
 ## Chapters
 
-| #   | Module                                       | Scope                                                                                                  |
-| --- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| 01  | [Authentication](01-authentication.md)       | Firebase Auth, sessions, invites, custom claims, route guards                                          |
-| 02  | [Tenant Management](02-tenant-management.md) | Workspaces, branches, departments, tiers, onboarding                                                   |
-| 03  | [Members](03-members.md)                     | Member records, status/entitlement, pause, soft-delete, linking                                        |
-| 04  | [Leads](04-leads.md)                         | Lead lifecycle, follow-ups, conversion, urgency, QR capture                                            |
-| 05  | [Plans & Services](05-plans-and-services.md) | Plans, services (session-plans), offers, fees; service config fields; optional catalog tags            |
-| 06  | [Subscriptions](06-subscriptions.md)         | Membership entitlements, queue, expiry, activation, pause                                              |
-| 07  | [Sales & Orders (POS)](07-sales.md)          | Checkout, sellable categories, fulfillment strategy registry, POS category labels, cancel/refund/void  |
-| 08  | [Payments](08-payments.md)                   | Payment capture, allocation, refunds, overdue                                                          |
-| 09  | [Invoices](09-invoices.md)                   | GST invoices, numbering, tax breakdown, balances                                                       |
-| 10  | [Attendance](10-attendance.md)               | Punch logs, biometric, retention analytics                                                             |
-| 11  | [Products (Catalog)](11-products.md)         | Products, variants, categories, brands, suppliers                                                      |
-| 12  | [Inventory (Stock)](12-inventory.md)         | Balances, movements, purchases, cost/profit, restock                                                   |
-| 13  | [Staff & Roles](13-staff-and-roles.md)       | Staff, roles, RBAC permissions, overrides, seat limits                                                 |
-| 14  | [Marketing](14-marketing.md)                 | Offers, community messages, lead outreach, QR acquisition                                              |
-| 15  | [Reports](15-reports.md)                     | Dashboard, financial, attendance, product reports                                                      |
-| 16  | [Settings](16-settings.md)                   | Gym/branch/profile settings, tax/GST, tier, sales & access policy toggle                               |
-| 17  | [Notifications](17-notifications.md)         | FCM push, in-app feed, owner mirroring                                                                 |
-| 18  | [Integrations](18-integrations.md)           | Firebase, ZKTeco, member app, Gemini, QR, placeholders                                                 |
-| 19  | [Facilities](19-facilities.md)               | Facility assets, facility plans, facility bookings, legacy reservations; type providers (locker first) |
-| 20  | [Training](20-training.md)                   | Member sessions, redemption, workout charts & assignments                                              |
+| #   | Module                                       | Live Entry Points & Scope                                                                                                                               |
+| --- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 01  | [Authentication](01-authentication.md)       | `/signin`, `/signup` (5 password rules + Terms gate), `/accept-invite`, `/create-business`, `/unauthorized`, Google auth, reset password, self-service `/me` |
+| 02  | [Tenant Management](02-tenant-management.md) | Workspaces, `/branches` & `/branches/new`, per-branch **Free / Basic / Growth / Max** billing (`/billing-invoice`), legacy `/tenants` & `/departments` |
+| 03  | [Members](03-members.md)                     | `/members`, `/members/:id` (9 tabs incl. `Insights` AI churn score), `Add Member` (custom fields), `Sort & filter`, `Pause member items`, `/members/community` |
+| 04  | [Leads](04-leads.md)                         | `/leads` (19 sources, 5 create stages, 9 lost reasons), `/leads/:id`, `/leads/member-requests`, `/lead-settings` (`Website form` & `Member app (QR)` drafts/embed) |
+| 05  | [Plans & Services](05-plans-and-services.md) | `/setup` hub, `/plans`, `/session-plans`, `/packages` (3-step wizard), `/fees`, plus unlinked live `/offers`                                            |
+| 06  | [Subscriptions](06-subscriptions.md)         | `/sales/memberships` (legacy `/subscriptions` redirects), `Edit subscription`, queueing (`Auto`/`Custom Date`), pause/extension, lifecycle rules       |
+| 07  | [Sales & Orders (POS)](07-sales.md)          | `New Sale` POS (6 tabs: `Packages`, `Memberships`, `Services`, `Facilities`, `Products`, `Charges`), `/sales/orders`, `Correct sale`, coupon quirk      |
+| 08  | [Payments](08-payments.md)                   | `/payments-workspace/payments` (`Payments` / `Coupons` [Max-gated] / `Refunds`), `New refund`, `Correct sale`, overdue collections                      |
+| 09  | [Invoices](09-invoices.md)                   | Order/payment invoice preview (`INV{YY}...`, `SAC: 999723`, Thermal 80mm / A4 / WhatsApp), `/tenant-settings` WhatsApp invoice message builder          |
+| 10  | [Attendance](10-attendance.md)               | `/attendance` (`Manual punch`, `Check-out`, history drawer, `Delete a punch`), `/me?view=attendance`, `/devices` (ZKTeco/eSSL/Hikvision), legacy `/tracking` redirect |
+| 11  | [Products (Catalog)](11-products.md)         | `/products/catalog` (`Products`, `Categories`, `Brands`; `HSN code`, `Track stock`), `/products/suppliers`                                              |
+| 12  | [Inventory (Stock)](12-inventory.md)         | `/products/inventory` (`/products` redirects), `Add Stock` (dialog & `/products/receive-stock`), `Adjust Stock` (`Add`/`Remove`/`Set count`), `/products/movements` |
+| 13  | [Staff & Roles](13-staff-and-roles.md)       | `/staff` (4-step wizard, detail drawer, Archive/Restore/Delete), `/staff/roles` (8 read-only roles), `/staff/leaves` (6 tabs), `/staff/payroll` & `/salaries` |
+| 14  | [Marketing](14-marketing.md)                 | `/members/community` (`Posts` & `Community Members`), `/community-settings` (badges), `/calendar/public-events` (5-step wizard), `/public-profile`, `/offers`, WhatsApp links |
+| 15  | [Reports](15-reports.md)                     | `/` Dashboard (role views, `Ask Score.fit AI`), `/reports` (`52` reports across `7` BigQuery-backed categories, CSV export per modeled report)          |
+| 16  | [Settings](16-settings.md)                   | `/workspace-settings` hub (`11` live sub-pages across `BUSINESS & PLANS` and `PROFILES`), `/pricing`, `/terms`, `/privacy`, legacy `/settings/*` 404s   |
+| 17  | [Notifications](17-notifications.md)         | Top-bar bell drawer (`Recent`, `Unread`, `This week`, `Last week`), `/notification-settings` (`7` categories, urgent pop-ups, quiet hours 10pm–7am)     |
+| 18  | [Integrations](18-integrations.md)           | `/devices` (ZKTeco, eSSL, Hikvision + Coming soon), `/plugins` (5 `Coming soon` entries), `Bulk Messaging APIs (Coming Soon)`, `Score.fit AI` (`/ai-assistant`), QR share URL |
+| 19  | [Facilities](19-facilities.md)               | `/facility-plans`, unlinked `/facilities` (194 units; identical create dialog), `/sales/facility-bookings` (`Availability`, `Extend via POS`, `End booking / settle deposit`) |
+| 20  | [Training](20-training.md)                   | `/training` (4 structured tracks: `Workout`, `Yoga`, `Cardio`, `Diet` — `Plans` & `Assigned members`, templates), `/sales/services` (`Redeem Session`), `/calendar` |
 
 ## Conventions
 
-- **Source of truth:** behavior reflects code; documentation/comments are ignored where they diverge.
-- **Implemented vs missing:** each chapter's §18 "Known Functional Limitations" flags not-implemented, partial, dummy/placeholder, or feature-flagged behavior verified from code.
-- **Traceability:** each chapter's §19 maps business rules to files (and line numbers where relevant).
-- **Business calendar:** date-only logic (subscriptions, sessions, expiry) uses `Asia/Kolkata` unless overridden.
-- **Server-owned financial state:** orders, invoices, and payments are written only by Cloud Functions; clients are read-only (order notes excepted).
+- **Live UI vs legacy code:** UI-observable behavior was verified directly against `https://scorefit-dev.web.app/` on `2026-12-30`. Unobservable backend rules (Cloud Functions, Firestore rules, cron schedules, `pMask` claims) are carried over from the earlier `fitzocrm` code-derived specs and marked explicitly as legacy source-code references so nothing is assumed.
+- **No fabricated claims:** Any feature marked `Coming soon`, `Not on your plan`, `404 Not Found`, or `This metric is not modeled in analytics yet` is documented exactly as observed.
+- **Business calendar:** Date-only logic (subscriptions, sessions, expiry) uses `Asia/Kolkata` unless overridden (legacy code spec).
+- **Server-owned financial state:** Orders, invoices, and payments remain server-owned (legacy code spec); clients edit order notes / use `Correct sale` workflows.
 
-## Cross-cutting concepts
+## Cross-cutting Concepts & Live Route Map
 
-| Concept                                        | Primary chapter         | Related                              |
-| ---------------------------------------------- | ----------------------- | ------------------------------------ |
-| Permissions / `pMask` claims                   | 13 Staff & Roles        | 01 Authentication                    |
-| Tier gating (`workspacePlan`)                  | 02 Tenant Management    | 16 Settings, all modules             |
-| GST / tax invoicing                            | 09 Invoices             | 07 Sales, 16 Settings                |
-| Member entitlement derivation                  | 03 Members              | 06 Subscriptions, 20 Training        |
-| Member sessions / redemption                   | 20 Training             | 05 Plans, 07 Sales, 10 Attendance    |
-| Facilities (plans, bookings, reservations)     | 19 Facilities           | 07 Sales, 03 Members                 |
-| Idempotent checkout                            | 07 Sales                | 08 Payments, 09 Invoices             |
-| Sellable categories / fulfillment strategies   | 07 Sales                | 05 Plans, 19 Facilities              |
-| Access separation (`accessRequiresMembership`) | 03 Members, 16 Settings | 05 Plans, 19 Facilities, 20 Training |
-| Catalog tags (POS display/filter only)         | 05 Plans, 07 Sales      | 19 Facilities                        |
-| FCM notifications                              | 17 Notifications        | 03, 04, 05, 06, 08                   |
+| Concept                                         | Primary Chapter         | Related                                         |
+| ----------------------------------------------- | ----------------------- | ----------------------------------------------- |
+| **Score.fit AI** (`/ai-assistant`, weekly quota) | 18 Integrations         | 03 Members (`Insights`), 15 Reports, 02 Billing |
+| **Tier gating (`Basic` / `Growth` / `Max`)**     | 02 Tenant Management    | 16 Settings (`/billing-invoice`), 08 (`Coupons`), 13 (`maxStaff`) |
+| **Sales & Access (`/sales-access`)**             | 16 Settings             | 03 Members, 05 Plans & Services, 10 Attendance, 19 Facilities |
+| **Member Pause & Custom Fields (`/member-settings`)** | 16 Settings        | 03 Members, 04 Leads (`/lead-settings`), 06 Subscriptions, 19 Facilities |
+| **BigQuery marts analytics (`52` reports)**      | 15 Reports              | 04 Leads, 10 Attendance, 12 Inventory, 13 Staff |
+| **Public website (`scorefit-website-dev.web.app`)** | 14 Marketing         | 04 Leads (`/lead-settings`), 16 Settings (`/public-profile`, `/member-settings`) |
+| **Unified Sales / Payments / Setup workspaces**  | 05, 06, 07, 08          | 09 Invoices, 19 Facilities, 20 Training         |
+| **Staff self-service (`/me?view=...`)**          | 13 Staff & Roles        | 10 Attendance, 01 Authentication                |
+| **Biometric devices & grace period (`/devices`)** | 18 Integrations        | 10 Attendance, 16 Settings (`/sales-access`)    |
+| **Notifications & quiet hours**                  | 17 Notifications        | 03, 04, 06, 08, 15, 18                          |

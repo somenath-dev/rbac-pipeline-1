@@ -1,18 +1,19 @@
 # 09 — Invoices
 
+> **Live UI Audit:** Audited `2026-12-30` against `https://scorefit-dev.web.app/` (Workspace: `Demogym`, Branch: `Main Branch` / ID `main`, Plan: `Growth Plan`, Role: `Admin`). All backend/Firestore/Cloud Function/cron/schema details retained from prior source documentation are explicitly labeled *(legacy code reference — not directly observable in browser UI)*.
+
 ## 1. Module Overview
 
 ### Purpose
 
-An **invoice** is the statutory billing document aggregating one or more orders for a payer, with GST tax breakdown, sequential numbering, and payment balances. Invoices are created and maintained **server-side only** during sales.
+An **invoice** is the statutory billing document aggregating one or more orders for a payer, with GST tax breakdown (when enabled), sequential numbering, and payment balances. In the live UI, there is **no standalone `/invoices` page** (navigating there returns raw React Router **404 Not Found**); invoices are viewed via the **Invoice Preview Modal** from `/sales/orders` and `/payments-workspace/payments`. WhatsApp invoice templates are configured in `/tenant-settings`. *(Legacy code reference — not directly observable in browser UI)*: Invoices are created and maintained **server-side only** during sales.
 
 ### Scope
 
-- Invoice creation at `completeSale`.
-- Statutory invoice numbering (Indian FY, tenant-scoped counter).
-- GST tax totals and snapshots.
-- Balance/status tracking via payments.
-- Receipt rendering (thermal/A4/preview); no PDF library.
+- Live **Invoice Preview Modal** (`View Invoice` on `/sales/orders` and `/payments-workspace/payments`) with `Thermal (80mm)`, `A4 / Office`, and `WhatsApp` actions.
+- Live **WhatsApp Invoice Message Builder** and GST invoicing switches in `/tenant-settings`.
+- Separate per-branch SaaS billing invoices at `/billing-invoice` (linking `https://rzp.io/rzp/...`).
+- Invoice creation at `completeSale`, statutory numbering, GST totals/snapshots, and balance/status tracking *(legacy code reference — not directly observable in browser UI)*.
 
 ### Business Objectives
 
@@ -55,15 +56,17 @@ An **invoice** is the statutory billing document aggregating one or more orders 
 
 ## 4. Entry Points
 
-| Entry point                                           | Type            | Trigger                                |
-| ----------------------------------------------------- | --------------- | -------------------------------------- |
-| `completeSale`                                        | Cloud Function  | Create/update invoice during checkout. |
-| `recordSalePayment` / `refundPayment` / `voidInvoice` | Cloud Functions | Balance/status changes.                |
-| Order detail invoice dialog                           | UI              | Preview/print/WhatsApp.                |
-| `InvoicePreview`                                      | UI              | On-screen invoice.                     |
-| `MakePaymentsDialog`, `PaymentsPage`, `OrdersPage`    | UI              | Show invoice number/status.            |
+| Entry point | Type | Trigger / Live Observation |
+| --- | --- | --- |
+| Invoice Preview Modal (`View Invoice`) | Live UI | Opened from `/sales/orders` (`Download Invoice` / Order Summary Drawer `View invoice`) and `/payments-workspace/payments` (`View invoice` / Payment details drawer `View invoice`). |
+| `/tenant-settings` | Live Route | **NEW WhatsApp Invoice Message Builder** + GST invoicing switches (`Enable GST tax invoicing`, `Catalog prices include GST (MRP-style)`). |
+| `/billing-invoice` | Live Route | Separate per-branch SaaS billing invoices (linking `https://rzp.io/rzp/...`). |
+| `/invoices` | Broken / Missing Route | Returns raw React Router **404 Not Found** (`"💿 Hey developer 👋"`) — no standalone invoice list page. |
+| `completeSale` | Cloud Function | Create/update invoice during checkout *(legacy code reference — not directly observable in browser UI)*. |
+| `recordSalePayment` / `refundPayment` / `voidInvoice` | Cloud Functions | Balance/status changes *(legacy code reference — not directly observable in browser UI)*. |
+| `InvoicePreview` / `MakePaymentsDialog` | Legacy UI ref | *(Legacy code reference — not directly observable in browser UI)* On-screen invoice component and payment dialog references. |
 
-> There is **no `/invoices` route**; invoices are accessed in order/payment context.
+> Live audit confirms **no `/invoices` route**; `/invoices` renders a raw React Router 404 Not Found error (`"💿 Hey developer 👋"`). Invoices are accessed in order/payment context.
 
 ---
 
@@ -92,14 +95,39 @@ An **invoice** is the statutory billing document aggregating one or more orders 
 - **Purpose:** Track receivables.
 - **Description:** `amountPaid`/`amountDue`/`status` updated by payments/refunds/voids.
 
-### 5.5 Receipt rendering
+### 5.5 Receipt rendering & Invoice Preview Modal (live UI `2026-12-30`)
 
-- **Purpose:** Output.
-- **Description:** Thermal (80mm), A4/Office, on-screen, WhatsApp via `window.print()`; lines from `order.items`.
+- **Verified IDs:** `ORD260000000157`, `INV260000000157`, `PAY1798615247660000`.
+- **Header & metadata:** Gym header (no GSTIN/tax breakdown when GST invoicing is off on `Demogym`), dates, customer, mobile, staff, payment method.
+- **Items table columns:** `#`, `ITEM`, `RATE / ITEM`, `QTY`, `AMOUNT`. Displays **`SAC: 999723`** on subscription & session plan lines.
+- **Live bug observed:** Item 2 duplicated trainer text leaking a raw staff ID: `Trainer: Entazul Ali khan · Trainer: tdyaTOiZ60cS3MZHwIHs`.
+- **Totals & footer:** `Subtotal`, `Total`, `Paid`, `Total amount (in words)` (`INR Six Thousand One Hundred Rupees Only`), `Terms and conditions`, `Powered by ScoreFit`.
+- **Output buttons:** **`Thermal (80mm)`**, **`A4 / Office`**, **`WhatsApp`**. *(No separate Print/Email buttons or editable notes field inside this modal.)*
+- **Underlying mechanism:** *(Legacy code reference — not directly observable in browser UI)* Rendered via `window.print()` with lines read from `order.items` (no PDF library).
+
+### 5.6 WhatsApp Invoice Message Builder (`/tenant-settings`, live UI `2026-12-30`)
+
+- **Title:** `"INVOICE"` (`7/20` character counter observed).
+- **9 toggle checkboxes:** `Gym address`, `Gym phone`, `Gym email`, `GSTIN`, `Customer phone`, `Staff name`, `Order ID`, `Payment ID(s)`, `Payment method`.
+- **Footer note:** max 3 lines / 60 chars (default includes `SAC 999723`).
+- **Closing line:** `"Thank you!"` (`10/40` character counter observed).
+- **Reorderable 5-section layout:** `Gym details`, `Customer details`, `Items`, `Totals`, `Footer note`.
+- **Preview:** Live ~1000-character message preview.
+
+### 5.7 GST invoicing switches (`/tenant-settings`, live UI `2026-12-30`)
+
+- `Enable GST tax invoicing` switch — **OFF** on `Demogym`.
+- `Catalog prices include GST (MRP-style)` switch — disabled until GST invoicing is enabled.
+
+### 5.8 SaaS billing invoices (`/billing-invoice`, live UI `2026-12-30`)
+
+- Separate per-branch ScoreFit SaaS billing invoices exist at `/billing-invoice` (linking `https://rzp.io/rzp/...`), distinct from member sale invoices.
 
 ---
 
 ## 6. Business Workflows
+
+> *(Server-side creation, numbering, attachment, and reversal workflows below are legacy code reference — not directly observable in browser UI.)*
 
 ### 6.1 Create invoice (primary)
 
@@ -136,6 +164,8 @@ paid --refund--> refunded (or partially_paid)
 
 ## 7. Business Rules
 
+> *(Source-file rules below are legacy code reference — not directly observable in browser UI.)*
+
 | #     | Rule                                                                                                    | Source                          |
 | ----- | ------------------------------------------------------------------------------------------------------- | ------------------------------- |
 | BR-1  | Clients cannot write invoices; `allow write: if false`.                                                 | `firestore.rules` 1094-1109     |
@@ -154,6 +184,8 @@ paid --refund--> refunded (or partially_paid)
 ---
 
 ## 8. Validation Rules
+
+> *(Schema, server checks, and Firestore rules below are legacy code reference — not directly observable in browser UI.)*
 
 ### Client
 
@@ -175,6 +207,8 @@ paid --refund--> refunded (or partially_paid)
 
 ## 9. Permission Matrix
 
+> *(Permission matrix reflects legacy code reference — not directly observable in browser UI; only `Admin` role was audited live.)*
+
 | Operation             | Staff                                                 | Member                  | Server | Super Admin      |
 | --------------------- | ----------------------------------------------------- | ----------------------- | ------ | ---------------- |
 | Read invoice          | ✅ `invoices:read` or (`orders:read`+`payments:read`) | ❌ (receipt share only) | ✅     | ✅               |
@@ -185,11 +219,15 @@ paid --refund--> refunded (or partially_paid)
 
 ## 10. State Model
 
+> *(State values below are legacy code reference — not directly observable in browser UI.)*
+
 `draft → issued → partially_paid → paid`; `voided`; `refunded`. Draft has no statutory serial; issued+ carry `invoiceNumber`/`serialSequence`.
 
 ---
 
 ## 11. Data Model
+
+> *(Schema, counters, relationships, and derived fields below are legacy code reference — not directly observable in browser UI. Live invoice/order/payment IDs verified: `INV260000000157`, `ORD260000000157`, `PAY1798615247660000`.)*
 
 ### `.../invoices/{id}`
 
@@ -214,6 +252,8 @@ Idempotency cache: `tenants/{tenantId}/saleIdempotency/{key}`.
 
 ## 12. Business Calculations
 
+> *(Formulas below are legacy code reference — not directly observable in browser UI.)*
+
 ### 12.1 Invoice number
 
 `INV + YY + zeroPad(sequence, 10)`. (`saleSerials.ts`)
@@ -233,6 +273,8 @@ Per-line CGST/SGST or IGST + cess; tax-inclusive prices reverse-calculated; merg
 ---
 
 ## 13. Side Effects
+
+> *(Backend side effects below are legacy code reference — not directly observable in browser UI.)*
 
 | Operation      | Side effects                                                                                             |
 | -------------- | -------------------------------------------------------------------------------------------------------- |
@@ -281,6 +323,8 @@ Per-line CGST/SGST or IGST + cess; tax-inclusive prices reverse-calculated; merg
 
 ## 17. External Integrations
 
+> *(Print/share/transaction internals below are legacy code reference — not directly observable in browser UI.)*
+
 | Integration                      | Purpose                          |
 | -------------------------------- | -------------------------------- |
 | Firestore transactions           | Atomic counter + invoice writes. |
@@ -292,17 +336,22 @@ Per-line CGST/SGST or IGST + cess; tax-inclusive prices reverse-calculated; merg
 
 ## 18. Known Functional Limitations
 
-| Item                               | Status              | Evidence                                              |
-| ---------------------------------- | ------------------- | ----------------------------------------------------- |
-| PDF generation                     | **Not implemented** | Print via `window.print()`; no jsPDF/html2canvas.     |
-| `/invoices` route/list page        | **Not present**     | Accessed via order/payment context.                   |
-| Invoice line items as separate doc | **Not modeled**     | Stored on `order.items`.                              |
-| Branch-scoped numbering            | **Not used**        | Tenant-scoped only.                                   |
-| Credit notes                       | **Not modeled**     | Refunds tracked via payment docs/invoice status only. |
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Duplicate trainer text & raw ID leak | **Live UI bug (`2026-12-30`)** | Item 2 in Invoice Preview Modal rendered `Trainer: Entazul Ali khan · Trainer: tdyaTOiZ60cS3MZHwIHs`. |
+| `/invoices` route/list page | **Raw 404 Not Found (`2026-12-30`)** | Displays React Router `"💿 Hey developer 👋"` 404; invoices are accessed via `/sales/orders` or `/payments-workspace/payments`. |
+| Invoice modal controls | **Limited (`2026-12-30`)** | Only `Thermal (80mm)`, `A4 / Office`, and `WhatsApp` buttons; no separate Print/Email buttons or editable notes field inside modal. |
+| GST invoicing on `Demogym` | **Disabled (`2026-12-30`)** | `Enable GST tax invoicing` is OFF in `/tenant-settings`; `Catalog prices include GST (MRP-style)` is disabled until enabled. |
+| PDF generation | **Not implemented *(legacy code reference)*** | Print via `window.print()`; no jsPDF/html2canvas. |
+| Invoice line items as separate doc | **Not modeled *(legacy code reference)*** | Stored on `order.items`. |
+| Branch-scoped numbering | **Not used *(legacy code reference)*** | Tenant-scoped only. |
+| Credit notes | **Not modeled *(legacy code reference)*** | Refunds tracked via payment docs/invoice status only. |
 
 ---
 
 ## 19. Traceability
+
+> *(Source file paths below are legacy code reference — not directly observable in browser UI.)*
 
 | Behavior             | Implementation                                                                                              |
 | -------------------- | ----------------------------------------------------------------------------------------------------------- |

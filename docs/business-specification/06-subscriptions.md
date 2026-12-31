@@ -1,5 +1,7 @@
 # 06 — Subscriptions
 
+> **Live UI Audit:** Audited `2026-12-30` against `https://scorefit-dev.web.app/` (Workspace: `Demogym`, Branch: `Main Branch` / ID `main`, Plan: `Growth Plan`, Role: `Admin`). All backend/Firestore/Cloud Function/cron/schema details retained from prior source documentation are explicitly labeled *(legacy code reference — not directly observable in browser UI)*.
+
 ## 1. Module Overview
 
 ### Purpose
@@ -8,11 +10,12 @@ A **subscription** is a member's time-bound membership entitlement created when 
 
 ### Scope
 
-- Subscription lifecycle: `active`, `upcoming` (queued), `expired`, `paused`, `cancelled`.
-- Queue/stacking of consecutive subscriptions per member.
-- Daily expiry + activation cron.
+- Live UI management under the unified `Sales` workspace at `/sales/memberships` (legacy `/subscriptions` redirects here), plus embedded `Subscriptions` tab on `/members/:id`, POS `New Sale` (`Memberships` tab), renewal policies in `/sales-access`, and pause policy in `/member-settings`.
+- Subscription lifecycle: `active`, `upcoming` (queued), `expired`, `paused`, `cancelled` *(lifecycle mechanics are legacy code reference — not directly observable in browser UI)*.
+- Queue/stacking of consecutive subscriptions per member *(legacy code reference — not directly observable in browser UI)*.
+- Daily expiry + activation cron *(legacy code reference — not directly observable in browser UI)*.
 - Pause/extend integration.
-- Projection onto `member.status` and `member.subscriptionId`.
+- Projection onto `member.status` and `member.subscriptionId` *(legacy code reference — not directly observable in browser UI)*.
 
 Plan catalog is `05`. Sale creation is `07`. Member status derivation is `03`.
 
@@ -44,85 +47,114 @@ Plan catalog is `05`. Sale creation is `07`. Member status derivation is `03`.
 | **Plan snapshot**       | Copy of the plan (`duration`, `price`) stored on the subscription at sale.                                               |
 | **Keeper subscription** | The single subscription whose id is projected onto `member.subscriptionId`.                                              |
 
-> **Note:** No `queued` or `future` status exists in code — the queued state is `upcoming`. `pending` and `suspended` are selectable in the UI form but have no automated backend lifecycle.
+> **Note (Live UI vs legacy code reference):** Live `/sales/memberships` displays status filters `All` (`77`), `Active` (`20`), `Upcoming` (`1`), `Expired` (`52`), and `Cancelled` (`4`), and the `Edit subscription` dialog renders `Status` and `Payment Status` as view-only disabled fields. *(Legacy code reference — not directly observable in browser UI)*: No `queued` or `future` status exists in code — the queued state is `upcoming`. `pending` and `suspended` existed in legacy schema/UI form options with no automated backend lifecycle.
 
 ---
 
 ## 3. Actors
 
-| Actor                                  | Responsibilities / Permissions                                                                                            |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| **Staff with `subscriptions:*`**       | View/create/update/cancel subscriptions (subject to rules).                                                               |
-| **Linked member**                      | Read own subscriptions.                                                                                                   |
-| **Sale engine (Cloud Function)**       | Creates subscriptions during checkout (server-owned).                                                                     |
-| **Cron (`checkExpiredSubscriptions`)** | Enqueue branch lifecycle tasks that expire active subs, activate due upcoming subs, and send simplified lifecycle alerts. |
-| **Pause functions**                    | Set/clear `paused` and extend `endDate`.                                                                                  |
-| **Guard triggers**                     | Auto-cancel invalid subscriptions.                                                                                        |
-| **Super Admin**                        | Full access.                                                                                                              |
+| Actor | Responsibilities / Permissions |
+| --- | --- |
+| **Admin / Staff (`subscriptions:*` — legacy code reference)** | Live `Admin` role manages memberships at `/sales/memberships`, edits start/end dates via `Edit subscription`, configures renewal rules in `/sales-access`, and pause policy in `/member-settings`. *(Legacy code reference — not directly observable in browser UI)*: `subscriptions:*` permission gating. |
+| **Linked member** | Read own subscriptions *(legacy code reference — not directly observable in browser UI)*. |
+| **Sale engine (Cloud Function)** | Creates subscriptions during checkout (server-owned) *(legacy code reference — not directly observable in browser UI)*. |
+| **Cron (`checkExpiredSubscriptions`)** | Enqueue branch lifecycle tasks that expire active subs, activate due upcoming subs, and send simplified lifecycle alerts *(legacy code reference — not directly observable in browser UI)*. |
+| **Pause functions** | Set/clear `paused` and extend `endDate` *(legacy code reference — not directly observable in browser UI)*. |
+| **Guard triggers** | Auto-cancel invalid subscriptions *(legacy code reference — not directly observable in browser UI)*. |
+| **Super Admin** | Full access *(legacy code reference — not directly observable in browser UI)*. |
 
 ---
 
 ## 4. Entry Points
 
-| Entry point                            | Type                  | Trigger                                            |
-| -------------------------------------- | --------------------- | -------------------------------------------------- |
-| `/subscriptions`, `/subscriptions/:id` | Routes                | List + detail; manual cancel/edit.                 |
-| Member detail / drawer / timeline      | UI                    | Embedded subscription history, active-plan banner. |
-| `completeSale` (POS)                   | Cloud Function        | Creates subscriptions from sold plans.             |
-| `checkExpiredSubscriptions`            | Cron `30 0 * * *` IST | Starts per-branch subscription lifecycle tasks.    |
-| `processBranchSubscriptionLifecycle`   | Cloud Tasks worker    | Paged expiry, activation, and lifecycle alerts.    |
-| `onSubscriptionWritten`                | Trigger               | Activation/renewal push notifications.             |
-| `onSubscriptionQueueGuard`             | Trigger               | Auto-cancel overlapping upcoming.                  |
-| `onSubscriptionStatusDateGuard`        | Trigger               | Auto-cancel inconsistent active/expired dates.     |
-| `onSubscriptionEntitlementWritten`     | Trigger               | Recompute member entitlement.                      |
-| Pause/refund/void callables            | Cloud Functions       | Pause/cancel subscriptions.                        |
+| Entry point | Type | Trigger / Live Observation |
+| --- | --- | --- |
+| `/sales/memberships` *(legacy `/subscriptions` redirects here)* | Live Route | Unified `Sales` workspace with top view radios: `Orders`, `Memberships`, `Services`, `Facilities`. Status filters: `All 77`, `Active 20`, `Upcoming 1`, `Expired 52`, `Cancelled 4`. Button `Subscription settings` *(quirk/bug: navigates to `/plans`, NOT `/sales-access`)*. |
+| `/subscriptions/:id` | Legacy Route | *(Legacy code reference — not directly observable in browser UI)* Detail route referenced by prior docs. |
+| `/members/:id` (`Subscriptions` tab) & `Pause member items` dialog | Live UI | Embedded subscription history and pause action on member detail. |
+| POS `New Sale` (`Memberships` tab) | Live UI | `Subscription Start Date`: `Auto` (`"Starts after the current subscription"`) vs `Custom Date`. |
+| `/sales-access` | Live Route | Renewal policy configuration (`Suggest what to renew`, start date rule, late-renewal grace period & fine). |
+| `/member-settings` | Live Route | Member pause policy configuration (`Enable member pause`, min/max days, reason, partial pause, auto-select access items). |
+| `completeSale` (POS) | Cloud Function | Creates subscriptions from sold plans *(legacy code reference — not directly observable in browser UI)*. |
+| `checkExpiredSubscriptions` | Cron `30 0 * * *` IST | Starts per-branch subscription lifecycle tasks *(legacy code reference — not directly observable in browser UI)*. |
+| `processBranchSubscriptionLifecycle` | Cloud Tasks worker | Paged expiry, activation, and lifecycle alerts *(legacy code reference — not directly observable in browser UI)*. |
+| `onSubscriptionWritten` | Trigger | Activation/renewal push notifications *(legacy code reference — not directly observable in browser UI)*. |
+| `onSubscriptionQueueGuard` | Trigger | Auto-cancel overlapping upcoming *(legacy code reference — not directly observable in browser UI)*. |
+| `onSubscriptionStatusDateGuard` | Trigger | Auto-cancel inconsistent active/expired dates *(legacy code reference — not directly observable in browser UI)*. |
+| `onSubscriptionEntitlementWritten` | Trigger | Recompute member entitlement *(legacy code reference — not directly observable in browser UI)*. |
+| Pause/refund/void callables | Cloud Functions | Pause/cancel subscriptions *(legacy code reference — not directly observable in browser UI)*. |
 
 ---
 
 ## 5. Features
 
-### 5.1 Subscription creation at sale
+### 5.1 Subscription list & edit (live UI)
 
+- **Workspace:** `/sales/memberships` inside the `Sales` workspace (top view radios: `Orders`, `Memberships`, `Services`, `Facilities`). Legacy `/subscriptions` redirects here.
+- **Status filter pills (observed `2026-12-30`):** `All 77`, `Active 20`, `Upcoming 1`, `Expired 52`, `Cancelled 4`.
+- **Table columns:** `MEMBER`, `CODE`, `PLAN`, `START DATE` (sortable), `END DATE`, `STATUS`, `PAYMENT`, `ACTIONS` (`Edit`, `View`, `more`).
+- **Header button quirk/bug:** `Subscription settings` navigates to `/plans`, NOT `/sales-access`.
+- **`Edit subscription` dialog:**
+  - `Plan` — **view-only disabled**.
+  - `Start Date` — editable (helper text: `"A new start date moves the end date to match the plan."`).
+  - `End Date` — editable (helper text: `"Pick a later date to extend this membership."`).
+  - `Status` — **view-only disabled**.
+  - `Payment Status` — **view-only disabled**.
+
+### 5.2 Subscription creation at sale
+
+- **Live POS UI (`New Sale` → `Memberships` tab):** Provides `Subscription Start Date` choice: `Auto` (`"Starts after the current subscription"`) vs `Custom Date`.
 - **Purpose:** Grant membership when a plan is purchased.
-- **Description:** POS checkout (`completeSale`) creates a subscription per plan line with plan snapshot, computed dates, and status (active or upcoming).
+- **Description:** *(Legacy code reference — not directly observable in browser UI)* POS checkout (`completeSale`) creates a subscription per plan line with plan snapshot, computed dates, and status (active or upcoming).
 - **Preconditions:** Valid active plan; member eligible.
 - **Postconditions:** Subscription persisted; member entitlement recomputed.
 
-### 5.2 Queueing (stacking)
+### 5.3 Queueing (stacking)
 
 - **Purpose:** Sell renewals before current expires without overlap.
-- **Description:** If member has an active/paused subscription, the new one is `upcoming`, starting `activeEnd + 1 day`, `endDate: null` until activated.
+- **Description:** *(Legacy code reference — not directly observable in browser UI)* If member has an active/paused subscription, the new one is `upcoming`, starting `activeEnd + 1 day`, `endDate: null` until activated.
 - **Preconditions:** Existing blocking subscription or future manual start.
 - **Postconditions:** Upcoming subscription queued by `createdAt`.
 
-### 5.3 Daily expiry
+### 5.4 Renewal policies (`/sales-access`, live UI)
+
+- `Suggest what to renew`: **ON**
+- Renewal start date rule: `On the day they renew` vs `The day after the old plan ended` (**selected**)
+- `Charge a fine for late renewal`: **ON**
+- `Grace period`: `5` days
+- `Fine per late day`: `₹20 / day`
+
+### 5.5 Daily expiry *(legacy code reference — not directly observable in browser UI)*
 
 - **Purpose:** Mark lapsed memberships.
 - **Description:** Cron sets active subs with `endDate < businessToday` to `expired` and notifies members.
 
-### 5.4 Upcoming activation
+### 5.6 Upcoming activation *(legacy code reference — not directly observable in browser UI)*
 
 - **Purpose:** Promote queued subscription when prior ends.
 - **Description:** Cron activates one due `upcoming` sub per member per run, computing `endDate = today + plan.duration`.
 
-### 5.5 Expiring-soon alerts
+### 5.7 Expiring-soon alerts *(legacy code reference — not directly observable in browser UI)*
 
 - **Purpose:** Renewal nudges.
 - **Description:** Member notifications at 7 and 3 days before expiry; staff summary for next 7 days.
 
-### 5.6 Manual cancel
+### 5.8 Manual cancel *(legacy code reference — not directly observable in browser UI)*
 
 - **Purpose:** Staff termination.
-- **Description:** UI sets `status: 'cancelled'` and triggers member recompute.
+- **Description:** Legacy UI sets `status: 'cancelled'` and triggers member recompute. *(On live `Edit subscription`, `Status` is view-only disabled.)*
 
-### 5.7 Pause/extend
+### 5.9 Pause/extend
 
-- **Purpose:** Freeze membership.
-- **Description:** Pause sets `status: 'paused'` + pause fields; reactivation extends `endDate` by paused days and restores `active`. (See `03`.)
+- **Live UI policy (`/member-settings`):** `Enable member pause` **ON**, max `90` days, min `1` day, `Require pause reason` **ON**, `Allow partial pause` **ON**, `Auto-select access items` **OFF**.
+- **Live UI trigger:** `Pause member items` dialog on member detail (`/members/:id`).
+- **Description:** *(Legacy code reference — not directly observable in browser UI)* Pause sets `status: 'paused'` + pause fields; reactivation extends `endDate` by paused days and restores `active`. (See `03`.)
 
 ---
 
 ## 6. Business Workflows
+
+> *(Backend steps, triggers, and crons in §6.1–§6.6 are legacy code reference — not directly observable in browser UI.)*
 
 ### 6.1 Sale → subscription (primary)
 
@@ -169,6 +201,8 @@ active|upcoming|paused --manual cancel / refund / void / status-date guard--> ca
 
 ## 7. Business Rules
 
+> *(All source-file rules below are legacy code reference — not directly observable in browser UI.)*
+
 | #     | Rule                                                                                                                                                                           | Source                                                                     |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
 | BR-1  | Required: `memberId`, `planId`.                                                                                                                                                | `subscriptions/model/schema.ts`                                            |
@@ -191,18 +225,21 @@ active|upcoming|paused --manual cancel / refund / void / status-date guard--> ca
 
 ## 8. Validation Rules
 
-### Client (Zod / UI)
+### Client (Live UI + Legacy Zod / UI)
 
-- `SubscriptionSchema`: `memberId`, `planId` required; status enum; dates nullable strings; `.passthrough()`.
-- Form defaults: 30-day window, `status: 'active'`, `paymentStatus: 'pending'`; payment-status menu adds `paid/refunded/waived/partial/overdue`.
-- Queue rules mirrored client-side (`subscriptionQueueRules.ts`).
+- **Live `Edit subscription` dialog (`2026-12-30`):** `Plan`, `Status`, and `Payment Status` are view-only disabled; only `Start Date` and `End Date` are editable.
+- **Live `/member-settings` pause policy:** `Enable member pause` ON, min `1` day, max `90` days, `Require pause reason` ON, `Allow partial pause` ON, `Auto-select access items` OFF.
+- **Live `/sales-access` renewal policy:** `Suggest what to renew` ON, start date rule `The day after the old plan ended` (vs `On the day they renew`), `Charge a fine for late renewal` ON, `Grace period` `5` days, `Fine per late day` `₹20 / day`.
+- *(Legacy code reference — not directly observable in browser UI)*: `SubscriptionSchema`: `memberId`, `planId` required; status enum; dates nullable strings; `.passthrough()`.
+- *(Legacy code reference — not directly observable in browser UI)*: Legacy form defaults: 30-day window, `status: 'active'`, `paymentStatus: 'pending'`; payment-status menu adds `paid/refunded/waived/partial/overdue`.
+- *(Legacy code reference — not directly observable in browser UI)*: Queue rules mirrored client-side (`subscriptionQueueRules.ts`).
 
-### Server
+### Server *(legacy code reference — not directly observable in browser UI)*
 
 - Sale: duration fallback, queue-overlap rejection, date computation.
 - Guards: active/expired date consistency; queue-overlap.
 
-### Firestore Rules (`firestore.rules` ~505-551)
+### Firestore Rules (`firestore.rules` ~505-551) *(legacy code reference — not directly observable in browser UI)*
 
 | Op           | Rule                                                                                                                                          |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -215,6 +252,8 @@ active|upcoming|paused --manual cancel / refund / void / status-date guard--> ca
 ---
 
 ## 9. Permission Matrix
+
+> *(Permission matrix reflects legacy code reference — not directly observable in browser UI; only `Admin` role was audited live.)*
 
 | Operation          | Staff (`subscriptions:*`)   | Linked member | Server         | Super Admin   |
 | ------------------ | --------------------------- | ------------- | -------------- | ------------- |
@@ -229,7 +268,9 @@ active|upcoming|paused --manual cancel / refund / void / status-date guard--> ca
 
 ## 10. State Model
 
-States: `active`, `upcoming`, `expired`, `paused`, `cancelled` (active lifecycle); `pending`, `suspended` exist in schema/UI but no automated transitions.
+> *(Legacy code reference — not directly observable in browser UI. Live `/sales/memberships` filter pills show `All 77`, `Active 20`, `Upcoming 1`, `Expired 52`, `Cancelled 4`.)*
+
+States: `active`, `upcoming`, `expired`, `paused`, `cancelled` (active lifecycle); `pending`, `suspended` existed in legacy schema/UI with no automated transitions.
 
 | From                   | To        | Trigger                                    |
 | ---------------------- | --------- | ------------------------------------------ |
@@ -246,6 +287,8 @@ States: `active`, `upcoming`, `expired`, `paused`, `cancelled` (active lifecycle
 ---
 
 ## 11. Data Model
+
+> *(Schema, relationships, and ID format below are legacy code reference — not directly observable in browser UI.)*
 
 ### `.../subscriptions/{id}`
 
@@ -269,6 +312,8 @@ Required: `memberId`, `planId`. Plus `plan` (snapshot), `startDate`, `endDate` (
 ---
 
 ## 12. Business Calculations
+
+> *(Formulas below are legacy code reference — not directly observable in browser UI.)*
 
 ### 12.1 Active end date
 
@@ -297,6 +342,8 @@ Prefer existing `member.subscriptionId` if still active; else latest `endDate` (
 ---
 
 ## 13. Side Effects
+
+> *(Backend trigger/cron side effects below are legacy code reference — not directly observable in browser UI.)*
 
 | Operation                      | Side effects                                                             |
 | ------------------------------ | ------------------------------------------------------------------------ |
@@ -342,12 +389,14 @@ Prefer existing `member.subscriptionId` if still active; else latest `endDate` (
 - **Multi-line same cart:** `latestKnownActiveEnd` updates per line so later plan lines queue after earlier ones.
 - **One activation per member per run:** multiple queued subs activate across successive daily runs, not all at once.
 - **Paused effective end:** queue blocking uses `prePauseEndDate`, not extended end.
-- **`pending`/`suspended` status:** UI-only; no automated handling.
+- **`pending`/`suspended` status:** *(legacy code reference)* legacy UI-only; no automated handling; not shown in live `/sales/memberships` filter pills.
 - **Idempotent IDs:** retried sale won't duplicate subscriptions.
 
 ---
 
 ## 17. External Integrations
+
+> *(Integrations below are legacy code reference — not directly observable in browser UI.)*
 
 | Integration              | Purpose                                                                        |
 | ------------------------ | ------------------------------------------------------------------------------ |
@@ -359,17 +408,22 @@ Prefer existing `member.subscriptionId` if still active; else latest `endDate` (
 
 ## 18. Known Functional Limitations
 
-| Item                                        | Status                                        | Evidence                                             |
-| ------------------------------------------- | --------------------------------------------- | ---------------------------------------------------- |
-| `pending` / `suspended` subscription status | **UI-only, no backend lifecycle**             | No CF writes these to subscriptions.                 |
-| `queued` / `future` status                  | **Do not exist**                              | Queue uses `upcoming`.                               |
-| Auto-renewal / recurring billing            | **Not implemented**                           | Cron only activates pre-sold queued subs; no charge. |
-| Proration on mid-cycle change               | **Not implemented**                           | No proration logic.                                  |
-| Manual subscription create via client       | **Allowed by rules but bypasses sale engine** | Has no order/invoice linkage unless via POS.         |
+| Item | Status | Evidence |
+| --- | --- | --- |
+| `Subscription settings` button target | **Live UI quirk/bug (`2026-12-30`)** | Button on `/sales/memberships` navigates to `/plans`, NOT `/sales-access`. |
+| Status / Payment Status in `Edit subscription` | **View-only in live UI (`2026-12-30`)** | `Plan`, `Status`, and `Payment Status` are disabled; only `Start Date` and `End Date` are editable. |
+| Legacy `/subscriptions` route | **Redirects (`2026-12-30`)** | Redirects to `/sales/memberships` inside unified `Sales` workspace. |
+| `pending` / `suspended` subscription status | **UI-only, no backend lifecycle *(legacy code reference)*** | No CF writes these to subscriptions; not shown as filter tabs on live `/sales/memberships`. |
+| `queued` / `future` status | **Do not exist *(legacy code reference)*** | Queue uses `upcoming`. |
+| Auto-renewal / recurring billing | **Not implemented *(legacy code reference)*** | Cron only activates pre-sold queued subs; no charge. |
+| Proration on mid-cycle change | **Not implemented *(legacy code reference)*** | No proration logic. |
+| Manual subscription create via client | **Allowed by rules but bypasses sale engine *(legacy code reference)*** | Has no order/invoice linkage unless via POS. |
 
 ---
 
 ## 19. Traceability
+
+> *(Source file paths below are legacy code reference — not directly observable in browser UI.)*
 
 | Behavior                    | Implementation                                                                                                            |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------- |

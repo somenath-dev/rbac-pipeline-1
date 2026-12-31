@@ -1,18 +1,21 @@
 # 07 — Sales & Orders (POS)
 
+> **Live UI Audit:** Audited `2026-12-30` against `https://scorefit-dev.web.app/` (Workspace: `Demogym`, Branch: `Main Branch` / ID `main`, Plan: `Growth Plan`, Role: `Admin`). All backend/Firestore/Cloud Function/cron/schema details retained from prior source documentation are explicitly labeled *(legacy code reference — not directly observable in browser UI)*.
+
 ## 1. Module Overview
 
 ### Purpose
 
-The Sales module is the **point-of-sale (POS) checkout engine**. It turns a cart of catalog items (plans, session-plans, fees, facility plans, products) into an **order**, an **invoice**, **payment(s)**, and the resulting **entitlements** (subscriptions, member-sessions, facility bookings, inventory movements) — atomically and idempotently.
+The Sales module is the **point-of-sale (POS) checkout engine**. In the live UI, it lives under the unified `Sales` workspace (`Orders`, `Memberships`, `Services`, `Facilities`) and the `New Sale` POS dialog (6 catalog tabs: `Packages`, `Memberships`, `Services`, `Facilities`, `Products`, `Charges`). *(Legacy code reference — not directly observable in browser UI)*: It turns a cart of catalog items (plans, session-plans, fees, facility plans, products) into an **order**, an **invoice**, **payment(s)**, and the resulting **entitlements** (subscriptions, member-sessions, facility bookings, inventory movements) — atomically and idempotently.
 
 ### Scope
 
-- POS UI/cart (`src/features/sales/`).
-- Initial checkout via `completeSale` Cloud Function.
-- Follow-up payments via `recordSalePayment` (see `08`).
-- Line resolution, pricing, GST, fulfillment.
-- Order lifecycle: cancel, void, refund.
+- Live unified `Sales` workspace: `Orders` (`/sales/orders`), `Memberships` (`/sales/memberships`), `Services` (`/sales/services`), `Facilities` (`/sales/facility-bookings`). Legacy `/orders` redirects to `/sales/orders`.
+- Live `New Sale` POS dialog (opened via `Sell` on member) with 6 catalog tabs (adds `Packages` alongside `Memberships`, `Services`, `Facilities`, `Products`, `Charges`).
+- Initial checkout via `completeSale` Cloud Function *(legacy code reference — not directly observable in browser UI)*.
+- Follow-up payments via `recordSalePayment` (see `08`) *(legacy code reference — not directly observable in browser UI)*.
+- Line resolution, pricing, GST, fulfillment *(legacy code reference — not directly observable in browser UI)*.
+- Order lifecycle & `Correct sale` flow (live `More actions` → `Edit notes`, `Correct sale` replaces standalone Cancel/Void buttons; legacy `cancelOrder`/`voidInvoice`/`refundPayment` callables retained as legacy code reference).
 
 ### Business Objectives
 
@@ -31,80 +34,106 @@ The Sales module is the **point-of-sale (POS) checkout engine**. It turns a cart
 
 ## 2. Business Concepts
 
-| Concept                 | Definition                                                                                                                                                                                         |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Order**               | `.../orders/{id}`: record of a sale — line snapshots, totals, status, payment status, links.                                                                                                       |
-| **Line (kind)**         | `subscriptionPlan` \| `sessionPlan` \| `fee` \| `facilityBooking` \| `product`. Wire kind `fee` is labeled **Charge** in POS UI.                                                                   |
-| **Sellable category**   | POS grouping label mapped from wire kind: `subscriptionPlan` → Membership, `sessionPlan` → Service, `fee` → Charge, `facilityBooking` → Facility, `product` → Product (`POS_ITEM_CATEGORY_LABEL`). |
-| **Facility catalogRef** | `facility-plan` only; POS facility sales fulfill to `facility-bookings`.                                                                                                                           |
-| **Line snapshot**       | Server-resolved priced line stored on the order (`OrderLineSnapshot`).                                                                                                                             |
-| **Invoice**             | Aggregated billing doc across one or more orders (see `09`).                                                                                                                                       |
-| **Payment**             | Money received, allocated to order(s)/invoice (see `08`).                                                                                                                                          |
-| **Fulfillment**         | Creation of entitlements per line.                                                                                                                                                                 |
-| **Idempotency key**     | `pos_{memberId}_{ms}`; dedupes checkout + payments server-side.                                                                                                                                    |
-| **Payment mode**        | `full` \| `partial` \| `unpaid`.                                                                                                                                                                   |
-| **Invoice mode**        | `create_new_invoice` \| `attach_to_existing_invoice` \| `bill_later`.                                                                                                                              |
+> *(Wire-level fields, collection paths, idempotency keys, and `Invoice mode` enum below are legacy code reference — not directly observable in browser UI.)*
+
+| Concept | Definition |
+| --- | --- |
+| **Order** | `.../orders/{id}` *(legacy code reference)*: record of a sale — line snapshots, totals, status, payment status, links. Displayed on `/sales/orders` as `ORD...` / `INV...`. |
+| **Line (kind)** | *(Legacy code reference)* `subscriptionPlan`, `sessionPlan`, `fee`, `facilityBooking`, `product`. Wire kind `fee` is labeled **Charge** in POS UI. *(Live UI adds a `Packages` tab; its wire kind was not inspected.)* |
+| **Sellable category** | Live POS dialog exposes 6 tabs: `Packages`, `Memberships` (default), `Services`, `Facilities`, `Products`, `Charges`. *(Legacy code reference)*: `POS_ITEM_CATEGORY_LABEL` maps `subscriptionPlan` → Membership, `sessionPlan` → Service, `fee` → Charge, `facilityBooking` → Facility, `product` → Product. |
+| **Facility catalogRef** | `facility-plan` only; POS facility sales fulfill to `facility-bookings` *(legacy code reference)*. |
+| **Line snapshot** | Server-resolved priced line stored on the order (`OrderLineSnapshot`) *(legacy code reference)*. |
+| **Invoice** | Aggregated billing doc across one or more orders (see `09`). |
+| **Payment** | Money received, allocated to order(s)/invoice (see `08`). |
+| **Fulfillment** | Creation of entitlements per line *(legacy code reference)*. |
+| **Idempotency key** | `pos_{memberId}_{ms}`; dedupes checkout + payments server-side *(legacy code reference)*. |
+| **Payment mode** | Live POS: `Full paid` (default), `Partial` (`Amount (₹)`, `Collecting now`, `Balance due`), `Unpaid`. *(Legacy code reference)*: `full`, `partial`, `unpaid`. |
+| **Invoice mode** | *(Legacy code reference — not visible in live `New Sale` POS UI)*: `create_new_invoice`, `attach_to_existing_invoice`, `bill_later`. |
 
 ---
 
 ## 3. Actors
 
-| Actor                                    | Responsibilities / Permissions                    |
-| ---------------------------------------- | ------------------------------------------------- |
-| **Staff with `sales`/`payments:create`** | Run POS checkout, record payments.                |
-| **Staff with cancel/refund perms**       | Cancel orders, void invoices, refund payments.    |
-| **Member**                               | Read own orders (read-only).                      |
-| **Cloud Functions**                      | Own all order/invoice/payment/fulfillment writes. |
-| **Super Admin**                          | Full access.                                      |
+| Actor | Responsibilities / Permissions |
+| --- | --- |
+| **Admin / Staff (`sales`/`payments:create` — legacy code reference)** | Run `New Sale` POS checkout, record payments. *(Only `Admin` role was audited live.)* |
+| **Staff with cancel/refund perms** | *(Legacy code reference)* Cancel orders, void invoices, refund payments. Live UI exposes `Correct sale` in Order Summary Drawer `More actions`. |
+| **Member** | Read own orders (read-only) *(legacy code reference)*. |
+| **Cloud Functions** | Own all order/invoice/payment/fulfillment writes *(legacy code reference)*. |
+| **Super Admin** | Full access *(legacy code reference)*. |
 
 ---
 
 ## 4. Entry Points
 
-| Entry point                                     | Type            | Trigger                                                                                                                                                                                       |
-| ----------------------------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NewPosDialog` (opened with `memberId`)         | UI              | Start checkout from member UI; catalog tabs: Memberships, Services, Charges, Facilities, Products (`PosSubscriptionTab`, `PosSessionTab`, `PosFeeTab`, `PosFacilitiesTab`, `PosProductsTab`). |
-| `completeSale`                                  | Cloud Function  | Create order+invoice+payments+fulfillment.                                                                                                                                                    |
-| `recordSalePayment`                             | Cloud Function  | Follow-up payment on existing order/invoice (`08`).                                                                                                                                           |
-| `cancelOrder` / `voidInvoice` / `refundPayment` | Cloud Functions | Reversals.                                                                                                                                                                                    |
-| `/orders`, `/orders/:id`                        | Routes          | Order list/detail, cancel/void/refund UI.                                                                                                                                                     |
-| `onOrderWritten` (`paymentTriggers`)            | Trigger         | Order-completed notification.                                                                                                                                                                 |
+| Entry point | Type | Trigger / Live Observation |
+| --- | --- | --- |
+| `New Sale` POS Dialog (`Sell` on member) | Live UI | **6 catalog tabs:** `Packages`, `Memberships` (default), `Services`, `Facilities`, `Products`, `Charges`. Tag filters observed on `Memberships`: `All`, `Membership`, `Rbac`, `Standard`. |
+| `/sales/orders` *(legacy `/orders` redirects here)* | Live Route | Unified `Sales` workspace tab (`Orders`, `Memberships` → `/sales/memberships`, `Services` → `/sales/services`, `Facilities` → `/sales/facility-bookings`). Filters: `All 26`, `Completed 23`, `Payment Due`, `Cancelled 3`, `Draft`; Period: `Today`, `This month`, `All time`; CTA: `Export CSV`. |
+| Order Summary Drawer (`View Details` on `/sales/orders`) | Live UI | `View invoice`, `More actions` (`Edit notes`, `Correct sale` — replaces standalone Cancel/Void buttons), `Open full page`, `Bill details`, `Payments`, `Order details`, WhatsApp link. |
+| `/orders/:id` | Legacy Route | *(Legacy code reference — not directly observable in browser UI)* Order detail route; live drawer includes `Open full page`. |
+| `completeSale` | Cloud Function | Create order+invoice+payments+fulfillment *(legacy code reference — not directly observable in browser UI)*. |
+| `recordSalePayment` | Cloud Function | Follow-up payment on existing order/invoice (`08`) *(legacy code reference — not directly observable in browser UI)*. |
+| `cancelOrder` / `voidInvoice` / `refundPayment` | Cloud Functions | Reversals *(legacy code reference — not directly observable in browser UI)*. |
+| `onOrderWritten` (`paymentTriggers`) | Trigger | Order-completed notification *(legacy code reference — not directly observable in browser UI)*. |
 
 ---
 
 ## 5. Features
 
-### 5.1 POS checkout
+### 5.1 POS checkout (`New Sale` dialog — live UI `2026-12-30`)
 
 - **Purpose:** Sell one or more catalog items to a member.
-- **Description:** Cart with mixed line kinds; optional tag chips per catalog tab filter display only; cart line category labels from `POS_ITEM_CATEGORY_LABEL`; discount; payment mode/method; submit to `completeSale`.
-- **Preconditions:** Member selected (prop); `payments:create`; lines valid/active; tier-gated modules allowed.
-- **Postconditions:** Order `completed`, invoice (unless `bill_later`), payment(s), entitlements created; receipt available.
+- **Catalog Tabs (6):** `Packages` (newly added), `Memberships` (default), `Services`, `Facilities`, `Products`, `Charges`.
+- **Tag filters observed on `Memberships`:** `All`, `Membership`, `Rbac`, `Standard`.
+- **Item configuration observed:**
+  - `Memberships`: `Subscription Start Date` (`Auto` `"Starts after the current subscription"` / `Custom Date`).
+  - `Services`: `Staff *` + `Auto` / `Custom Date` — **live bug:** inactive default staff leaks raw ID `tdyaTOiZ60cS3MZHwIHs`.
+  - `Facilities`: `Rent ₹400` + `Refundable deposit ₹40 · not billed`, `Auto` / `Custom Date`, visual unit grid `VB-100..VB-139`.
+  - `Charges`: saved charges + `Custom Charge` one-time any amount.
+- **Cart & Checkout panel:**
+  - Item controls: `Remove item`, `Edit starts date`, `Edit ends date` (**no price-override + reason button visible in cart**).
+  - `Discounts`: **`Coupon code` textbox + `Apply` button STILL rendered on Growth Plan** even though `/payments-workspace/coupons` is gated to Max plan; plus `Discount amount (₹)` / `Discount percent (%)` toggle.
+  - `Payment`: `Full paid` (default), `Partial` (`Amount (₹)`, `Collecting now`, `Balance due`), `Unpaid`.
+  - Payment methods: `UPI` (default per `/sales-access`), `Cash`, `Card`, `Bank Transfer` *(no `cheque`/`other` toggle in POS quick picker observed; default method configurable in `/sales-access`)*.
+  - `Notes (optional)`. *(No invoice mode toggle visible.)*
+- **Preconditions / Postconditions:** *(Legacy code reference — not directly observable in browser UI)* Member selected (prop); `payments:create`; lines valid/active; tier-gated modules allowed. Submits to `completeSale`; creates order `completed`, invoice (unless `bill_later`), payment(s), entitlements, receipt.
 
-### 5.2 Line resolution & pricing
+### 5.2 Orders list & Order Summary Drawer (`/sales/orders` — live UI `2026-12-30`)
+
+- **Route:** Legacy `/orders` redirects to `/sales/orders`.
+- **Filters:** `All 26`, `Completed 23`, `Payment Due`, `Cancelled 3`, `Draft`.
+- **Period filter:** `Today`, `This month`, `All time`.
+- **CTA:** `Export CSV`.
+- **Table columns:** `ORDER` (`ORD...` / `INV...`), `DATE` (sortable), `CUSTOMER`, `PAYMENT`, `AMOUNT`, `ITEMS`, `STATUS`, `ACTIONS` (`Download Invoice`, `View Details`).
+- **Order Summary Drawer:** `View invoice`, `More actions` (`Edit notes`, `Correct sale` — replaces standalone Cancel/Void buttons), `Open full page`, `Bill details`, `Payments`, `Order details`, WhatsApp link.
+
+### 5.3 Line resolution & pricing *(legacy code reference — not directly observable in browser UI)*
 
 - **Purpose:** Authoritative server pricing.
-- **Description:** Each line resolved from catalog; active/availability checks; optional override unit price (requires reason).
+- **Description:** Each line resolved from catalog; active/availability checks; optional override unit price (requires reason — *not visible in live POS cart UI*).
 - **Postconditions:** Priced `OrderLineSnapshot` with `lineTotal`.
 
-### 5.3 GST tax invoicing
+### 5.4 GST tax invoicing *(legacy code reference — not directly observable in browser UI)*
 
 - **Purpose:** Statutory tax compliance.
-- **Description:** When tenant has valid GSTIN + `taxInvoicingEnabled`, compute CGST/SGST or IGST + cess per line; persist `taxTotals`.
+- **Description:** When tenant has valid GSTIN + `taxInvoicingEnabled`, compute CGST/SGST or IGST + cess per line; persist `taxTotals`. *(Live note: `Enable GST tax invoicing` is OFF on `Demogym` in `/tenant-settings`.)*
 
-### 5.4 Cancel / Void / Refund
+### 5.5 Cancel / Void / Refund / Correct sale
 
-- **Purpose:** Reverse a sale.
-- **Description:** Cancel unpaid order; void zero-paid invoice; refund payment (full/partial) with optional fulfillment reversal.
+- **Live UI:** Order Summary Drawer `More actions` exposes `Correct sale` (replaces standalone Cancel/Void buttons), and `/payments-workspace/refunds` provides a dedicated refund history and `New refund` wizard (see `08`).
+- **Description:** *(Legacy code reference — not directly observable in browser UI)* Cancel unpaid order; void zero-paid invoice; refund payment (full/partial) with optional fulfillment reversal.
 
-### 5.5 Receipts
+### 5.6 Receipts
 
-- **Purpose:** Provide invoice output.
-- **Description:** Thermal (80mm), A4, on-screen preview, WhatsApp share via `window.print()` (no PDF library).
+- **Live UI:** Invoice preview modal offers `Thermal (80mm)`, `A4 / Office`, `WhatsApp` (see `09`).
+- **Description:** *(Legacy code reference — not directly observable in browser UI)* Rendered via `window.print()` (no PDF library).
 
 ---
 
 ## 6. Business Workflows
+
+> *(Server-side execution steps in §6.1–§6.6 are legacy code reference — not directly observable in browser UI.)*
 
 ### 6.1 Normal checkout (primary, `create_new_invoice`)
 
@@ -153,6 +182,8 @@ completed (paid) --refundPayment--> paymentStatus: refunded
 
 ## 7. Business Rules
 
+> *(Source-file rules below are legacy code reference — not directly observable in browser UI.)*
+
 | #     | Rule                                                                                                                                                                           | Source                                               |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
 | BR-1  | All order/invoice/payment writes are server-only; clients may only edit order `notes`.                                                                                         | `firestore.rules` 1078-1092                          |
@@ -174,19 +205,19 @@ completed (paid) --refundPayment--> paymentStatus: refunded
 
 ## 8. Validation Rules
 
-### Client
+### Client (Live UI + Legacy)
 
-- Cart non-empty; discount/payment amounts numeric; payment amount from mode; per-line validation (trainer, membership for sessions, facility dates/units).
-- GST estimate mirrored for UI only.
+- **Live `New Sale` POS UI (`2026-12-30`):** 6 tabs (`Packages`, `Memberships`, `Services`, `Facilities`, `Products`, `Charges`); `Services` requires `Staff *`; cart supports `Remove item`, `Edit starts date`, `Edit ends date` (no price-override + reason button visible); `Discount amount (₹)` / `Discount percent (%)` toggle + `Coupon code` + `Apply` (even on Growth Plan); `Payment`: `Full paid`, `Partial` (`Amount (₹)`, `Collecting now`, `Balance due`), `Unpaid`; methods: `UPI` (default per `/sales-access`), `Cash`, `Card`, `Bank Transfer` (no `cheque`/`other` toggle observed); `Notes (optional)`; no invoice mode toggle visible.
+- *(Legacy code reference — not directly observable in browser UI)*: Cart non-empty; discount/payment amounts numeric; payment amount from mode; per-line validation (trainer, membership for sessions, facility dates/units). GST estimate mirrored for UI only.
 
-### Server (`completeSale`)
+### Server (`completeSale`) *(legacy code reference — not directly observable in browser UI)*
 
 - Auth + staff `payments:create`.
 - Per-line catalog existence/active checks (`lineResolver`).
 - `assertSaleLinePolicy` (tier module gates + member eligibility).
 - `validateSaleFinancials` (discount ≤ subtotal; payments ≤ payable).
 
-### Firestore Rules
+### Firestore Rules *(legacy code reference — not directly observable in browser UI)*
 
 - Orders: read by perm/branch; `create, delete: false`; update only `notes`+`updatedAt` (`isClientSafeOrderNotesUpdate`).
 - Invoices/payments: read-only; all writes `false`.
@@ -194,6 +225,8 @@ completed (paid) --refundPayment--> paymentStatus: refunded
 ---
 
 ## 9. Permission Matrix
+
+> *(Permission matrix reflects legacy code reference — not directly observable in browser UI; only `Admin` role was audited live.)*
 
 | Operation                        | Staff                 | Member | Server | Super Admin      |
 | -------------------------------- | --------------------- | ------ | ------ | ---------------- |
@@ -207,6 +240,8 @@ completed (paid) --refundPayment--> paymentStatus: refunded
 ---
 
 ## 10. State Model
+
+> *(State values and processing stages below are legacy code reference — not directly observable in browser UI. Live `/sales/orders` filter pills show `All 26`, `Completed 23`, `Payment Due`, `Cancelled 3`, `Draft`.)*
 
 ### Order lifecycle (`status`)
 
@@ -223,6 +258,8 @@ completed (paid) --refundPayment--> paymentStatus: refunded
 ---
 
 ## 11. Data Model
+
+> *(Schema, relationships, and audit paths below are legacy code reference — not directly observable in browser UI.)*
 
 ### `.../orders/{id}`
 
@@ -248,6 +285,8 @@ completed (paid) --refundPayment--> paymentStatus: refunded
 
 ## 12. Business Calculations
 
+> *(Formulas below are legacy code reference — not directly observable in browser UI.)*
+
 ### 12.1 Subtotal
 
 Sum of `lineSubtotal` over resolved lines. (`handler.ts:480-500`)
@@ -272,6 +311,8 @@ Per-line CGST+SGST (intra-state) or IGST (inter-state) + cess; default service r
 ---
 
 ## 13. Side Effects
+
+> *(Backend side effects below are legacy code reference — not directly observable in browser UI.)*
 
 | Operation          | Side effects                                                                                                                    |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
@@ -325,6 +366,8 @@ Per-line CGST+SGST (intra-state) or IGST (inter-state) + cess; default service r
 
 ## 17. External Integrations
 
+> *(Integrations below are legacy code reference — not directly observable in browser UI.)*
+
 | Integration                      | Purpose                                        |
 | -------------------------------- | ---------------------------------------------- |
 | Firestore transactions           | Atomic counters, order/invoice/payment writes. |
@@ -339,21 +382,29 @@ Per-line CGST+SGST (intra-state) or IGST (inter-state) + cess; default service r
 
 ## 18. Known Functional Limitations
 
-| Item                                       | Status              | Evidence                                                                                                              |
-| ------------------------------------------ | ------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Online payment gateway                     | **Not implemented** | Only a settings feature flag/placeholder.                                                                             |
-| Line-level discount                        | **Not implemented** | `lineDiscount` always 0; discount is order-level.                                                                     |
-| PDF generation                             | **Not implemented** | Print via `window.print()` only.                                                                                      |
-| `recordSalePayment` creating entities      | **No**              | Only records follow-up payments; `completeSale` creates entities.                                                     |
-| Facility booking concurrency               | **Booking path**    | Facility sales use plan-first `facility-bookings`; unit assignment availability is validated when a unit is selected. |
-| Fulfillment strategy registry              | **Refactor only**   | Registry dispatches by sellable category; financial layer unchanged.                                                  |
-| Facility `membershipRequirement` POS guard | **Partial**         | Server enforces at checkout; client pre-check for session lines only.                                                 |
-| `adjustment` line kind                     | **Not implemented** | Not in POS or fulfillment.                                                                                            |
-| Offers at POS                              | **Not wired**       | Pricing uses catalog prices only (see `05`).                                                                          |
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Inactive default staff raw ID leak (`Services` tab) | **Live UI bug (`2026-12-30`)** | Selecting a service with inactive default staff leaks raw ID `tdyaTOiZ60cS3MZHwIHs` (also appears on invoice preview). |
+| `Coupon code` rendered on Growth Plan | **Live UI quirk (`2026-12-30`)** | POS `New Sale` renders `Coupon code` textbox + `Apply` button on Growth Plan even though `/payments-workspace/coupons` is gated to the Max plan. |
+| Price override + reason in POS cart | **Not visible in live UI (`2026-12-30`)** | Cart exposes `Remove item`, `Edit starts date`, `Edit ends date` only (backend rule BR-2 retained as legacy code reference). |
+| `cheque` / `other` & invoice mode toggle in POS | **Not visible in live UI (`2026-12-30`)** | Quick picker shows `UPI`, `Cash`, `Card`, `Bank Transfer` only; no invoice mode toggle visible. |
+| Legacy `/orders` route | **Redirects (`2026-12-30`)** | Redirects to `/sales/orders` inside unified `Sales` workspace. |
+| Standalone Cancel / Void buttons | **Replaced in live UI (`2026-12-30`)** | Order Summary Drawer `More actions` shows `Edit notes` and `Correct sale`. |
+| Online payment gateway | **Not implemented** | `/settings/payment-gateways` returns 404; Razorpay plugin is `Coming soon` at `/plugins/razorpay-payments`. |
+| Line-level discount | **Not implemented *(legacy code reference)*** | `lineDiscount` always 0; discount is order-level. |
+| PDF generation | **Not implemented *(legacy code reference)*** | Print via `window.print()` only. |
+| `recordSalePayment` creating entities | **No *(legacy code reference)*** | Only records follow-up payments; `completeSale` creates entities. |
+| Facility booking concurrency | **Booking path *(legacy code reference)*** | Facility sales use plan-first `facility-bookings`; unit assignment availability is validated when a unit is selected. |
+| Fulfillment strategy registry | **Refactor only *(legacy code reference)*** | Registry dispatches by sellable category; financial layer unchanged. |
+| Facility `membershipRequirement` POS guard | **Partial *(legacy code reference)*** | Server enforces at checkout; client pre-check for session lines only. |
+| `adjustment` line kind | **Not implemented *(legacy code reference)*** | Not in POS or fulfillment. |
+| Offers at POS | **Not wired *(legacy code reference)*** | Pricing uses catalog prices only (see `05`). |
 
 ---
 
 ## 19. Traceability
+
+> *(Source file paths below are legacy code reference — not directly observable in browser UI.)*
 
 | Behavior                      | Implementation                                                                                                                                                                                             |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

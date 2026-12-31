@@ -1,53 +1,150 @@
 # 09 — Invoices Manual & Automation QA Checklist
 
-This checklist translates the ScoreFit Invoices & Taxation business specification (`docs/business-specification/09-invoices.md`) into an executable QA checklist with Playwright automation guidelines.
+This checklist translates the ScoreFit Invoices business specification (`docs/business-specification/09-invoices.md`, live UI audit dated `2026-12-30`) into an executable QA checklist with Playwright automation guidelines.
+
+> **Test case IDs:** Checklist 12 (Inventory) also uses the `TC-INV-` prefix. Always quote the module number with these IDs, e.g. "09 / TC-INV-POS-01".
 
 ---
 
 ## 📋 Module Overview & Test Objectives
-- **Target Routes**: `/invoices`, `/invoices/[id]`, `/invoices/[id]/pdf`
-- **Coverage**: Tax Invoice Generation, GST Breakdown (CGST/SGST/IGST), Sequential Numbering (`INV-YYYY-XXXX`), PDF Downloads, Email Dispatch, and Immutability Safeguards.
+- **Environment**: `https://scorefit-dev.web.app` (audited as `Admin`, workspace `Demogym`, branch `Main Branch`, `Growth Plan`)
+- **Target Routes**: `/sales/orders` and `/payments-workspace/payments` (invoice preview), `/tenant-settings` (WhatsApp message and GST switches), `/billing-invoice` (ScoreFit plan invoices)
+- **Coverage**: Invoice preview content, print and WhatsApp output, numbering, balances, GST rules, WhatsApp invoice message builder, and ScoreFit billing invoices.
+- **Not in the product**: There is no `/invoices` page, PDF file generation, or email button. Invoices open in a preview modal.
+
+> **Test data safety:** `/tenant-settings` changes affect the whole workspace. Run GST tests in a throwaway workspace. For WhatsApp tests, use a test member with a phone number you control. Do not pay or change a plan on `/billing-invoice`.
+
+### How to read the tables
+
+| Column | Value | Meaning |
+| :--- | :--- | :--- |
+| **Spec Basis** | `Live` | Behavior was observed in the live UI on `2026-12-30`. A mismatch is a likely defect. |
+| | `Legacy` | Behavior comes from code references and was **not** confirmed in the live UI. Confirm a mismatch with the team before logging a defect. |
+| | `Derived` | QA scenario not stated in the spec. The expected result is a reasonable standard, not a documented rule. |
+| **Automation Status** | `Automated` | A test in this repository performs and asserts the scenario. Run it to get the current result. |
+| | `Partial` | Existing code exercises only part of the scenario. |
+| | `Pending` | No automated test exists in this repository. |
 
 ---
 
 ## 1. Positive Flow Checklist (Happy Path)
 
-**Goal:** Verify invoice creation, tax calculations, sequential numbering, PDF generation, and dispatch.
+**Goal:** Verify that invoices are correct, numbered in order, and can be viewed, printed, and shared.
 
-| Test Case ID | Scenario | Pre-conditions | Execution Steps | Expected Result | Manual Check | Automation Status |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `TC-INV-POS-01` | Generate Tax Invoice with GST Breakdown | POS sale completed. | 1. Navigate to `/invoices/[id]`.<br>2. Inspect tax section. | Displays compliant GST invoice with Business GSTIN, Customer details, HSN/SAC codes, CGST (9%), and SGST (9%). | - [ ] Pass<br>- [ ] Fail | `Automated` |
-| `TC-INV-POS-02` | Download Compliant Invoice PDF | Finalized invoice exists. | 1. Click "Download PDF". | PDF downloads with correct layout, high-res logo, itemized table, tax breakdown, and terms. | - [ ] Pass<br>- [ ] Fail | `Automated` |
-| `TC-INV-POS-03` | Send Invoice via Email & SMS | Member with valid email & phone. | 1. Click "Send Invoice".<br>2. Select Email and WhatsApp/SMS. | Dispatch dispatches PDF link; delivery status updates to `sent`. | - [ ] Pass<br>- [ ] Fail | `Pending` |
-| `TC-INV-POS-04` | Sequential Invoice Numbering Sequence | Tenant active. | 1. Create Invoice 1 (`INV-2026-0001`).<br>2. Create Invoice 2 immediately after. | Next invoice strictly increments sequence (`INV-2026-0002`) without gaps. | - [ ] Pass<br>- [ ] Fail | `Automated` |
+| Test Case ID | Scenario | Spec Basis | Pre-conditions | Execution Steps | Expected Result | Manual Check | Automation Status |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `TC-INV-POS-01` | Tax Invoice with GST Breakdown | Legacy | Throwaway workspace with a valid GSTIN and `Enable GST tax invoicing` ON; member in the same state as the gym. | 1. Complete a sale of an 18% taxable item.<br>2. Open the invoice preview. | Invoice shows the gym GSTIN and a CGST + SGST breakdown totalling 18%. *(GST is OFF on `Demogym`, where no GSTIN or tax breakdown is shown.)* | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-POS-02` | Print Invoice in Both Sizes | Live / Legacy | An invoice is open in the preview. | 1. Click `Thermal (80mm)`.<br>2. Click `A4 / Office`. | Each button opens a print view with the matching layout and complete content. *(There is no PDF download. Use the browser's save-as-PDF option if a file is needed.)* | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-POS-03` | Share Invoice on WhatsApp | Live / Legacy | Test member with a phone number you control. | 1. Open the invoice preview.<br>2. Click `WhatsApp`. | WhatsApp opens for the member's number with the correct invoice message. *(Email and SMS sending do not exist.)* | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-POS-04` | Sequential Invoice Numbers | Legacy | No one else is selling in the workspace. | 1. Complete two sales one after the other.<br>2. Compare the invoice numbers. | The second number is exactly one higher, e.g. `INV260000000157` then `INV260000000158`. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-POS-05` | Open the Preview from Each Location | Live | One paid order. | 1. On `/sales/orders`, click `Download Invoice` on the row.<br>2. Open the order drawer and click `View invoice`.<br>3. On `/payments-workspace/payments`, click `View invoice` on the row.<br>4. Open the payment details drawer and click `View invoice`. | All 4 open the same invoice in the preview modal. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-POS-06` | Invoice Header and Details | Live | One paid order with staff. | 1. Open the preview.<br>2. Compare it with the order. | Shows the gym header, order, invoice, and payment IDs, dates, customer, mobile, staff, and payment method. All match the order. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-POS-07` | Items Table | Live | Order with a membership and a service. | 1. Open the preview and check the items. | Columns are `#`, `ITEM`, `RATE / ITEM`, `QTY`, `AMOUNT`. Both lines show `SAC: 999723`. Each amount equals rate × quantity. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-POS-08` | Totals and Footer | Live | One paid order. | 1. Open the preview and check the bottom section. | Shows `Subtotal`, `Total`, `Paid`, `Total amount (in words)`, `Terms and conditions`, and `Powered by ScoreFit`. Words match the total, e.g. ₹6,100 is `INR Six Thousand One Hundred Rupees Only`. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-POS-09` | Invoice After a Full Payment | Legacy | Throwaway member and item. | 1. Complete a `Full paid` sale.<br>2. Check the sale confirmation. | Invoice is created and marked as paid. | - [ ] Pass<br>- [ ] Fail | `Automated` (`tests/posmanagement/postc1-salemembership.spec.js`, `tests/posmanagement/postc1-saleserviceplan.spec.js`) |
+| `TC-INV-POS-10` | Invoice with a Balance | Legacy | One partial and one unpaid test sale. | 1. Open both invoices.<br>2. Compare total, paid, and due amounts. | Due amount equals total minus paid. The partial invoice shows the amount paid so far. The unpaid invoice shows nothing paid. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-POS-11` | Invoice with a Discount | Legacy | GST off; ₹1,000 item with ₹100 discount. | 1. Complete the sale.<br>2. Open the invoice. | Subtotal is ₹1,000, the discount is ₹100, and the total is ₹900. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-POS-12` | WhatsApp Message Options | Live | Throwaway workspace. | 1. Open `/tenant-settings` → WhatsApp invoice message.<br>2. Switch each checkbox off and on. | 9 options exist: `Gym address`, `Gym phone`, `Gym email`, `GSTIN`, `Customer phone`, `Staff name`, `Order ID`, `Payment ID(s)`, `Payment method`. The preview updates after each change. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-POS-13` | Reorder Message Sections | Live | Throwaway workspace. | 1. Move one of the sections `Gym details`, `Customer details`, `Items`, `Totals`, `Footer note`.<br>2. Save and reload. | Preview follows the new order, and the order is kept after reload. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-POS-14` | Saved Message Is Used When Sharing | Live / Derived | Throwaway workspace; test member. | 1. Change the title, footer note, and closing line, then save.<br>2. Open an invoice and click `WhatsApp`. | The shared message matches the saved settings and the preview. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-POS-15` | ScoreFit Billing Invoices | Live | Signed in as `Admin`; branch with billing history. | 1. Open `/billing-invoice`.<br>2. Open one past invoice. | The branch's ScoreFit plan invoices are listed and link to `https://rzp.io/rzp/...`. Member sale invoices are not listed here. | - [ ] Pass<br>- [ ] Fail | `Pending` |
 
 ---
 
 ## 2. Negative Flow Checklist (Error Handling & Immutability)
 
-**Goal:** Ensure invoice immutability, prevent unauthorized modifications, and validate GST numbers.
+**Goal:** Verify that invoices cannot be changed, invalid settings are blocked, and missing features are handled.
 
-| Test Case ID | Scenario | Pre-conditions | Execution Steps | Expected Result | Manual Check | Automation Status |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `TC-INV-NEG-01` | Edit Finalized / Paid Invoice | Invoice in `paid` or `finalized` status. | 1. Attempt to edit line items or amounts via UI or API. | Immutability guard blocks edit; invoice records cannot be altered once finalized. | - [ ] Pass<br>- [ ] Fail | `Automated` |
-| `TC-INV-NEG-02` | Void Paid Invoice Without Processing Refund | Invoice status is `paid`. | 1. Attempt to set status to `void` directly. | Action is blocked: `"Paid invoices must be refunded or credited before voiding."` | - [ ] Pass<br>- [ ] Fail | `Automated` |
-| `TC-INV-NEG-03` | Generate Invoice with Incomplete Member Details | Member missing address/phone. | 1. Generate tax invoice. | System prompts to update required billing details or issues non-tax receipt. | - [ ] Pass<br>- [ ] Fail | `Automated` |
+| Test Case ID | Scenario | Spec Basis | Pre-conditions | Execution Steps | Expected Result | Manual Check | Automation Status |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `TC-INV-NEG-01` | Edit an Issued Invoice | Live / Legacy | One paid order. | 1. Open the invoice preview.<br>2. Look for a way to change items, amounts, or the number. | Nothing in the invoice can be edited. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-NEG-02` | Void a Paid Invoice | Live / Legacy | One paid test order. | 1. Check the order drawer, payment details, and invoice preview for a void option. | A paid invoice cannot be voided. The payment must be refunded with `Correct sale` first. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-NEG-03` | Invoice for a Member with Missing Details | Derived | Throwaway member with only the required fields filled in. | 1. Complete a sale.<br>2. Open the invoice. | Invoice opens correctly. Missing details are left out, with no `undefined`, `null`, or broken layout. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-NEG-04` | `/invoices` Page Does Not Exist | Live | Signed in as `Admin`. | 1. Open `/invoices` directly. | No invoice list is shown. **Known defect:** the raw developer error page (`💿 Hey developer 👋`) appears instead of a branded 404 page. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-NEG-05` | Invalid GSTIN | Legacy | Throwaway workspace. | 1. In `/tenant-settings`, enter an invalid GSTIN and turn on GST invoicing.<br>2. Try to save.<br>3. If it saves, complete a sale. | Setting is rejected, or the sale produces a normal invoice without GST. An invalid GSTIN never appears on a tax invoice (see Open Question 3). | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-NEG-06` | GST Price Switch While GST Is Off | Live | `Enable GST tax invoicing` is OFF. | 1. Open `/tenant-settings`.<br>2. Check `Catalog prices include GST (MRP-style)`. | The switch is disabled. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-NEG-07` | WhatsApp Message Text Limits | Live | Throwaway workspace. | 1. Enter 21 characters in the title.<br>2. Enter 41 characters in the closing line.<br>3. Enter 4 lines, then more than 60 characters, in the footer note. | Limits hold: title 20, closing line 40, footer note 3 lines and 60 characters. Counters show the correct values. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-NEG-08` | Controls Not in the Preview | Live | An invoice is open in the preview. | 1. Check all buttons and fields. | Only `Thermal (80mm)`, `A4 / Office`, and `WhatsApp` outputs exist. No separate print or email button and no notes field are shown. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-NEG-09` | `Trainer` Cannot View Invoices | Derived | Signed in as `Trainer`. | 1. Open `/payments-workspace/payments` directly.<br>2. Open `/sales/orders` directly. | Both are blocked and no invoice can be opened. | - [ ] Pass<br>- [ ] Fail | `Partial` (`tests/refundpermit/rtc1-refund.spec.js` checks the Payments route only) |
+| `TC-INV-NEG-10` | ScoreFit Billing Hidden from Other Roles | Derived | Signed in as `Manager`, `Receptionist`, then `Trainer`. | 1. Open `/billing-invoice` directly. | Access is blocked for all three roles. | - [ ] Pass<br>- [ ] Fail | `Pending` (rule exists in `tests/data/permissions-matrix.js`; no test opens the route) |
 
 ---
 
 ## 3. Edge Case Checklist (Boundaries & Concurrency)
 
-**Goal:** Verify inter-state vs intra-state tax rules, financial year turnover sequences, and heavy PDF concurrency.
+**Goal:** Verify GST rules, financial year numbering, simultaneous sales, refunds, and unusual content.
 
-| Test Case ID | Scenario | Pre-conditions | Execution Steps | Expected Result | Manual Check | Automation Status |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `TC-INV-EDGE-01` | Inter-State (IGST) vs Intra-State (CGST+SGST) | Member state differs from gym state. | 1. Process sale for member in Maharashtra at gym located in Karnataka. | System automatically applies IGST (18%) instead of CGST+SGST (9%+9%). | - [ ] Pass<br>- [ ] Fail | `Automated` |
-| `TC-INV-EDGE-02` | Financial Year Transition Sequence Reset | March 31 to April 1 turnover. | 1. Transition system clock across financial year. | Invoice sequence resets to `INV-2627-0001` based on tenant fiscal config. | - [ ] Pass<br>- [ ] Fail | `Automated` |
-| `TC-INV-EDGE-03` | Concurrency on PDF Generation Cloud Function | 50 users click "Download PDF" concurrently. | 1. Trigger concurrent PDF rendering requests. | Cloud Function handles load via autoscaling; all PDFs download within 5 seconds without timeout. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| Test Case ID | Scenario | Spec Basis | Pre-conditions | Execution Steps | Expected Result | Manual Check | Automation Status |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `TC-INV-EDGE-01` | Same-State and Different-State GST | Legacy | Throwaway workspace with GST on; gym in Karnataka; one member in Karnataka and one in Maharashtra, neither with a GSTIN. | 1. Sell the same 18% item to both.<br>2. Compare the invoices. | Karnataka member: CGST + SGST. Maharashtra member: IGST only. Total tax is the same. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-EDGE-02` | Financial Year Number Change | Legacy | Sales on both sides of 1 April (`Asia/Kolkata`). Check with real data or a test environment that can change the server date. | 1. Compare the last invoice in March with the first in April. | The two digits after `INV` are the starting year of the financial year. For March 2027 they are `26`; for April 2027 they are `27`, with a new sequence. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-EDGE-03` | Several Previews Opened at Once | Derived | Several orders exist. | 1. Open invoice previews in several tabs or by several users at the same time.<br>2. Print from each. | Every preview shows its own correct invoice. *(Replaces the former PDF load test; no PDF service exists.)* | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-EDGE-04` | Trainer Name on a Service Line | Live | Service sold where the default staff member is inactive. | 1. Open the invoice preview and check the service line. | Trainer name should appear once. **Known defect:** it is repeated with a raw ID, e.g. `Trainer: Entazul Ali khan · Trainer: tdyaTOiZ60cS3MZHwIHs`. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-EDGE-05` | Numbering Shared Across Branches | Legacy | Two branches; no one else is selling. | 1. Complete a sale in branch A, then in branch B. | Branch B's invoice number follows branch A's. No number is used twice in the workspace. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-EDGE-06` | Invoice Number Format | Live / Legacy | Any new invoice. | 1. Check the invoice number. | Format is `INV`, two year digits, then 10 digits: 15 characters in total, e.g. `INV260000000157`. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-EDGE-07` | Two Sales at the Same Moment | Legacy | Two sessions with items ready. | 1. Complete both sales at the same time. | Both succeed with different invoice numbers. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-EDGE-08` | Invoice After a Refund | Legacy | Throwaway paid order. | 1. Refund the full amount with `Correct sale`.<br>2. Open the invoice. | Invoice keeps its number and original items. It is shown as refunded with updated balances. | - [ ] Pass<br>- [ ] Fail | `Partial` (`tests/refundpermit/rtc1-refund.spec.js` checks the refunded order, not the invoice) |
+| `TC-INV-EDGE-09` | GST State Priority | Legacy | GST on; gym in Karnataka; member address in Karnataka but with a Maharashtra GSTIN. | 1. Complete a sale and open the invoice. | The member's GSTIN state is used first, so IGST applies. With no GSTIN or address state, the gym's state is used. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-EDGE-10` | Prices That Include GST | Legacy | GST on and `Catalog prices include GST (MRP-style)` on; ₹1,180 item at 18%. | 1. Complete a sale and open the invoice. | Total stays ₹1,180: taxable value ₹1,000 and tax ₹180. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-EDGE-11` | Invoice with Two Payments | Live / Legacy | Order paid in two parts. | 1. Open the invoice.<br>2. Open the WhatsApp message with `Payment ID(s)` on. | Both payments are included and the paid amount is their sum. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-EDGE-12` | Long Content in Print Views | Derived | Order with many items, long names, and a long customer name. | 1. Open `Thermal (80mm)`, then `A4 / Office`. | All text and amounts are readable. Nothing is cut off or overlaps. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-EDGE-13` | Special Characters in the Message | Derived | Throwaway workspace. | 1. Use `&`, `₹`, an emoji, and `<b>x</b>` in the footer note and save.<br>2. Check the preview and the shared message. | Text is shown exactly as typed and is not treated as code. | - [ ] Pass<br>- [ ] Fail | `Pending` |
+| `TC-INV-EDGE-14` | Old Invoice After a Settings Change | Derived | Throwaway workspace with one issued invoice. | 1. Turn GST invoicing on.<br>2. Open the old invoice, then complete a new sale. | The old invoice keeps its original totals with no tax added. Only the new invoice has GST. | - [ ] Pass<br>- [ ] Fail | `Pending` |
 
 ---
 
-## 4. Playwright Automation Guidelines: Invoices
+## 4. Known Defects & Limitations
 
-1. **Page Objects:** `InvoiceDetailPage.js` and `InvoicesTablePage.js`.
-2. **PDF Verification:** Intercept the download event using `page.waitForEvent('download')` and assert that the downloaded file is a non-empty valid PDF format.
+Recorded in the spec as of `2026-12-30`. Re-check these on each release.
+
+| Item | Current Behavior | Related Test | Fixed? |
+| :--- | :--- | :--- | :--- |
+| Raw staff ID on invoice | Trainer text is repeated and shows an internal ID. | `TC-INV-EDGE-04` | - [ ] |
+| Raw 404 page | `/invoices` shows the developer error page. | `TC-INV-NEG-04` | - [ ] |
+| Limited preview controls | Only `Thermal (80mm)`, `A4 / Office`, and `WhatsApp` are available. | `TC-INV-NEG-08` | - [ ] |
+| No PDF generation | Output uses the browser's print function (legacy code reference). | `TC-INV-POS-02` | - [ ] |
+| Credit notes not modeled | Refunds change payments and the invoice status only (legacy code reference). | `TC-INV-EDGE-08` | - [ ] |
+| GST not covered live | GST invoicing is OFF on `Demogym`, so no GST rule has been confirmed in the live UI. | `TC-INV-POS-01`, `EDGE-01`, `EDGE-09`, `EDGE-10` | - [ ] |
+
+### Open Questions for the Product Team
+1. **`Download Invoice` label:** On `/sales/orders` this action opens a preview and downloads nothing. Should it be renamed? (`TC-INV-POS-05`)
+2. **Credit notes:** The spec says they are not modeled, but `tests/refundpermit/rtc1-refund.spec.js` expects credit note text in the Order Summary after a refund. Which is correct, and should a credit note have its own number? (`TC-INV-EDGE-08`)
+3. **Invalid GSTIN:** This spec says the sale falls back to an invoice without GST. The Settings spec says saving gives a validation error. Which should happen? (`TC-INV-NEG-05`)
+4. **SAC codes without GST:** `SAC: 999723` is shown although GST is off. Is this intended? What should products and charges show? (`TC-INV-POS-07`)
+5. **Billing details:** Which member details are required on a tax invoice? (`TC-INV-NEG-03`)
+6. **Role access:** Only `Admin` was audited. Which other roles may view invoices? (`TC-INV-NEG-09`, `NEG-10`)
+7. **Unpaid and refunded invoices:** What labels should the preview show for due and refunded amounts? Only a paid invoice was audited. (`TC-INV-POS-10`, `EDGE-08`)
+
+---
+
+## 5. Playwright Automation Guidelines: Invoices
+
+### Current state
+- There are no dedicated invoice specs in this repository.
+- Both files in `tests/posmanagement/` check that the invoice is paid after a sale. They never open the invoice preview.
+- `pages/PaymentsPage.js` can open and close the invoice dialog. `pages/OrdersPage.js` can click `Download Invoice`. No test uses these methods.
+- `pages/BillingPage.js` covers `/billing-invoice`, but no test uses it.
+
+### Guidelines
+1. **Page Objects:** Add one shared `InvoicePreviewModal.js` for the items, totals, and 3 output buttons, because the same modal opens from 4 places.
+2. **No downloads:** Do not wait for a download event from `Download Invoice`. Assert that the preview modal opens.
+3. **Printing:** The print dialog cannot be automated. Replace `window.print` with a stub using `page.addInitScript()`, then assert that it was called. Check the layout manually.
+4. **WhatsApp:** Assert the link's phone number and message text. Do not send messages from automated tests.
+5. **Numbering:** Compare two new invoices from the same test run. Do not hard-code numbers, because other users may be selling.
+6. **Settings:** Run `/tenant-settings` tests in a throwaway workspace and restore the original values.
+7. **Raw ID check:** For `TC-INV-EDGE-04`, assert that `Trainer:` appears once per service line.
+
+### Suggested automation order
+1. `TC-INV-POS-05` to `POS-08`, `NEG-04`, `NEG-08`, `EDGE-06` — preview content and routes; read-only
+2. `TC-INV-NEG-06`, `NEG-09`, `NEG-10` — switch state and role access; read-only
+3. `TC-INV-POS-04`, `POS-10`, `POS-11`, `EDGE-08` — numbering and balances; needs dedicated sales
+4. `TC-INV-POS-12`, `POS-13`, `NEG-07` — message builder in a throwaway workspace
+
+### Execution Commands
+```bash
+# Only existing invoice check: invoice is paid after a sale (creates real sales)
+npx playwright test tests/posmanagement --project=all-branches
+
+# Same check for the Admin role only
+npx playwright test tests/posmanagement --project=all-branches --grep "@admin"
+```

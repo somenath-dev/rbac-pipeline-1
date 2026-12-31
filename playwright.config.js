@@ -1,9 +1,8 @@
 // @ts-check
 import { defineConfig, devices } from '@playwright/test';
 import dotenv from 'dotenv';
-import fs from 'fs';
 
-dotenv.config({ path: fs.existsSync('.env') ? '.env' : '.env.example', quiet: true });
+dotenv.config({ quiet: true });
 
 /**
  * @see https://playwright.dev/docs/test-configuration

@@ -85,19 +85,7 @@ function resolveRoleFilePath(role, branchId = 'main') {
  * @param {string} branchId
  */
 function resolveCredentials(role, branchId = 'main') {
-  if (role === 'admin') {
-    return credentials.admin || credentials.roles.admin;
-  }
-  if (typeof credentials.getCredentials === 'function') {
-    return credentials.getCredentials(branchId, role);
-  }
-  if (credentials.branches && credentials.branches[branchId] && credentials.branches[branchId][role]) {
-    return credentials.branches[branchId][role];
-  }
-  return credentials.roles[role] || {
-    email: credentials.email,
-    password: credentials.password,
-  };
+  return credentials.getCredentials(branchId, role);
 }
 
 /**
@@ -147,6 +135,9 @@ async function loginAndSaveAuthState(page, context, role, branchId, baseURL) {
   }
 
   const roleCreds = resolveCredentials(role, branchId);
+  if (!roleCreds?.email || !roleCreds?.password) {
+    throw new Error(`Missing login for [${branchId}] ${role}. Copy .env.example to .env and fill in the values.`);
+  }
   const roleFile = resolveRoleFilePath(role, branchId);
   const signInUrl = baseURL ? `${baseURL.replace(/\/+$/, '')}/signin` : '/signin';
 
@@ -258,7 +249,7 @@ async function getOrSaveAuthState(browser, role, branchIdOrBaseURL = 'main', may
     await context.close();
     throw new Error(
       `Failed to authenticate for [${branchId}] ${role} (${roleCreds.email}): ${err.message}. ` +
-      `Please verify credentials in tests/support/credentials.js or .env`
+      `Please verify the credentials in .env`
     );
   }
 }
